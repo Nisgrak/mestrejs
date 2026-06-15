@@ -95,6 +95,16 @@
 							</UTooltip>
 
 							<div class="flex h-8 items-center rounded-md border border-default md:h-9">
+								<UTooltip text="Nueva partitura">
+									<UButton
+										size="sm"
+										class="h-8 md:h-9"
+										icon="i-lucide-file-plus"
+										variant="ghost"
+										@click="startNewPartiture"
+										aria-label="Nueva partitura"
+									/>
+								</UTooltip>
 								<UTooltip text="Guardar canción">
 									<UButton
 										size="sm"
@@ -694,7 +704,7 @@
 </template>
 
 <script lang="ts" setup>
-import { useRoute } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useTemplateRefsList } from '@vueuse/core';
 import type { SongSection } from '#build/components';
@@ -745,6 +755,8 @@ const selectedArrangementItemId = ref('')
 const activeArrangementItemId = ref('')
 const currentPartitureId = ref<string | undefined>(undefined)
 let songStore = useSongStore()
+const persistedSongSnapshot = ref('')
+let shouldNotifyNewPartiture = false
 
 const effectiveHorizontalView = computed(() => {
 	if (isMobileViewport.value) {
@@ -767,6 +779,9 @@ const displaySections = computed(() => songStore.resolvedSections)
 const compositionRef = ref<HTMLElement | undefined>(undefined)
 const sectionLibraryRef = ref<HTMLElement | undefined>(undefined)
 const PRINT_BARS_PER_LINE = 4
+
+const currentSongSnapshot = computed(() => serializeSongSnapshot())
+const hasUnsavedChanges = computed(() => persistedSongSnapshot.value !== currentSongSnapshot.value)
 
 const printableArrangement = computed(() => {
 	const sectionById = new Map(songStore.sectionLibrary.map((section) => [section.id, section]))
@@ -864,6 +879,30 @@ const sectionLibraryValues = computed({
 
 function syncLegacySongSnapshot() {
 	songStore.syncLegacySectionsFromComposition()
+}
+
+function serializeSongSnapshot() {
+	return JSON.stringify({
+		name: songStore.name,
+		bpm: songStore.bpm,
+		sectionLibrary: songStore.sectionLibrary,
+		arrangement: songStore.arrangement
+	})
+}
+
+function markCurrentSongAsPersisted() {
+	persistedSongSnapshot.value = serializeSongSnapshot()
+}
+
+async function confirmDiscardUnsavedChanges() {
+	if (!hasUnsavedChanges.value) {
+		return true
+	}
+
+	return await requestConfirmation(
+		'Cambios sin guardar',
+		'Hay cambios sin guardar en la partitura actual. Si continúas, se perderán.'
+	)
 }
 
 function normalizeRepeats(index: number) {
@@ -1384,6 +1423,61 @@ async function goToCanvasHome() {
 	await navigateTo({ name: 'Canvas' })
 }
 
+function resetCanvasState() {
+	accessError.value = null
+	currentPartitureId.value = undefined
+	canManageCurrentPartiture.value = false
+	partitureShareVisibility.value = songStore.user ? 'private' : 'public'
+	partitureSharePassword.value = ''
+	showPartitureShareModal.value = false
+	showPasswordModal.value = false
+	passwordModalValue.value = ''
+	passwordModalError.value = ''
+	composeRepeats.value = 1
+	selectedSectionId.value = ''
+	selectedArrangementItemId.value = ''
+	activeArrangementItemId.value = ''
+	mobileSidePanelOpen.value = false
+	mobileActivePanel.value = 'library'
+	mobileSidePanelTab.value = 'library'
+	songStore.bpm = 90
+	songStore.name = 'Partitura sin nombre'
+	songStore.sections = []
+	songStore.sectionLibrary = []
+	songStore.arrangement = []
+}
+
+function createBlankPartiture(notify = false) {
+	pause()
+	resetCanvasState()
+	addSection(1)
+	const firstSectionId = songStore.sectionLibrary[0]?.id
+	if (firstSectionId) {
+		appendSectionToArrangement(firstSectionId, 1)
+	}
+	initializeSelectionState()
+	markCurrentSongAsPersisted()
+
+	if (notify) {
+		toast.add({ title: 'Nueva partitura creada', color: 'primary' })
+	}
+}
+
+async function startNewPartiture() {
+	const confirmed = await confirmDiscardUnsavedChanges()
+	if (!confirmed) {
+		return
+	}
+
+	if (route.name !== 'Canvas') {
+		shouldNotifyNewPartiture = true
+		await navigateTo({ name: 'Canvas' })
+		return
+	}
+
+	createBlankPartiture(true)
+}
+
 function visibilityLabel(visibility: ShareVisibility) {
 	switch (visibility) {
 		case 'private':
@@ -1480,123 +1574,48 @@ function submitPasswordModal() {
 	}
 }
 
-async function loadPartitureWithPasswordFlow(partitureId: string) {
-	let password = ''
-	let shouldShowRetryMessage = false
+interface CanvasRouteState {
+	query: Record<string, unknown>
+	params: Record<string, unknown>
+	hash?: string
+	name?: unknown
+}
 
-	while (true) {
-		try {
-			return await loadPartiture(partitureId, password)
-		} catch (error: any) {
-			if (error?.statusCode !== 401) {
-				throw error
-			}
+function getHashShareParameter(canvasRoute: CanvasRouteState) {
+	const hash = typeof canvasRoute.hash === 'string'
+		? canvasRoute.hash
+		: typeof window !== 'undefined'
+			? window.location.hash
+			: ''
 
-			const enteredPassword = await requestPartiturePassword(
-				shouldShowRetryMessage ? 'Contraseña incorrecta. Inténtalo de nuevo.' : ''
-			)
+	if (!hash.includes('share')) {
+		return null
+	}
 
-			if (!enteredPassword) {
-				throw createError({ statusCode: 401, statusMessage: 'Password required' })
-			}
-
-			password = enteredPassword
-			shouldShowRetryMessage = true
-		}
+	try {
+		const normalizedHashPath = hash.replace('#/', '')
+		const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
+		return new URL(normalizedHashPath, origin).searchParams.get('share')
+	} catch {
+		return null
 	}
 }
 
-function isForbiddenError(error: unknown): boolean {
-	const code = (error as any)?.cause?.data?.errors?.[0]?.extensions?.code
-	const status = (error as any)?.statusCode || (error as any)?.cause?.statusCode
-	const message = String((error as any)?.message || '')
-
-	return code === 'FORBIDDEN' || status === 403 || message.includes('FORBIDDEN')
-}
-
-let saveSong = async (notify = true, forceAskClone = false) => {
-	const hasCurrentPartiture = typeof currentPartitureId.value === 'string'
-	let shouldCreateCopy = !hasCurrentPartiture
-
-	if (!shouldCreateCopy && (songStore.user === undefined || forceAskClone)) {
-		const confirmed = await requestConfirmation('Crear copia', 'Vas a crear una nueva copia de la canción, ¿estás seguro?')
-		if (!confirmed) {
-			return
-		}
-		shouldCreateCopy = true
-	}
-
-	if (!shouldCreateCopy && typeof currentPartitureId.value === 'string') {
-		try {
-			await updatePartiture(currentPartitureId.value)
-		} catch (error) {
-			if (isForbiddenError(error)) {
-				return await saveSong(notify, true)
-			}
-
-			return await saveSong(notify, true)
-		}
-	} else {
-		let createdPartiture = await createPartiture()
-
-		if (createdPartiture) {
-			currentPartitureId.value = createdPartiture
-			canManageCurrentPartiture.value = Boolean(songStore.user)
-			partitureShareVisibility.value = songStore.user ? 'private' : 'public'
-
-			await navigateTo({
-				name: 'Partiture',
-				params: {
-					id: createdPartiture
-				}
-			})
-		}
-	}
-
-	navigator.clipboard.writeText(window.location.href)
-
-	if (notify) {
-		toast.add({ title: 'Enlace copiado al portapapeles', color: 'primary' })
-	}
-}
-
-function requestConfirmation(title: string, message: string): Promise<boolean> {
-	confirmDialogTitle.value = title
-	confirmDialogMessage.value = message
-	showConfirmModal.value = true
-
-	return new Promise((resolve) => {
-		confirmResolver = resolve
-	})
-}
-
-function resolveConfirm(value: boolean) {
-	showConfirmModal.value = false
-	if (confirmResolver) {
-		confirmResolver(value)
-		confirmResolver = null
-	}
-}
-
-onMounted(async () => {
-	updateResponsiveMode()
-	window.addEventListener('resize', updateResponsiveMode)
-	window.addEventListener('orientationchange', updateResponsiveMode)
-
+async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 	if (songStore.sectionLibrary.length === 0 && songStore.sections.length > 0) {
 		songStore.initializeCompositionFromLegacy()
 		syncLegacySongSnapshot()
 	}
 
-	let possibleShare = route.query.share
-	if (route.query.share === undefined && window.location.hash.includes("share")) {
-		possibleShare = (new URL(window.location.href.replace("#/", "")).searchParams.get("share"))
+	let possibleShare = canvasRoute.query.share
+	if (canvasRoute.query.share === undefined) {
+		possibleShare = getHashShareParameter(canvasRoute)
 	}
 
-	if (typeof route.params.id === "string" && route.params.id) {
+	if (typeof canvasRoute.params.id === "string" && canvasRoute.params.id) {
 		try {
-			atob(route.params.id)
-			possibleShare = route.params.id
+			atob(canvasRoute.params.id)
+			possibleShare = canvasRoute.params.id
 		} catch {
 		}
 	}
@@ -1619,16 +1638,14 @@ onMounted(async () => {
 		currentPartitureId.value = undefined
 		songStore.bpm = newFormat.bpm
 		songStore.name = newFormat.name
-
-
-	} else if (typeof route.query.id === 'string' || typeof route.params.id === "string" && route.params.id) {
+	} else if (typeof canvasRoute.query.id === 'string' || typeof canvasRoute.params.id === "string" && canvasRoute.params.id) {
 		accessError.value = null
 		let partiture = ""
 
-		if (typeof route.query.id === 'string') {
-			partiture = route.query.id
-		} else if (typeof route.params.id === "string") {
-			partiture = route.params.id
+		if (typeof canvasRoute.query.id === 'string') {
+			partiture = canvasRoute.query.id
+		} else if (typeof canvasRoute.params.id === "string") {
+			partiture = canvasRoute.params.id
 		}
 
 		try {
@@ -1672,22 +1689,148 @@ onMounted(async () => {
 
 			return
 		}
-
-	} else if (songStore.sectionLibrary.length === 0) {
-
-		addSection(1);
-		if (songStore.sectionLibrary[0]?.id) {
-			appendSectionToArrangement(songStore.sectionLibrary[0].id, 1)
-		}
-		currentPartitureId.value = undefined
-		canManageCurrentPartiture.value = false
 	} else {
-		currentPartitureId.value = undefined
-		canManageCurrentPartiture.value = false
-		syncLegacySongSnapshot()
+		createBlankPartiture(shouldNotifyNewPartiture)
+		shouldNotifyNewPartiture = false
+		return
 	}
 
 	initializeSelectionState()
+	markCurrentSongAsPersisted()
+}
+
+async function loadPartitureWithPasswordFlow(partitureId: string) {
+	let password = ''
+	let shouldShowRetryMessage = false
+
+	while (true) {
+		try {
+			return await loadPartiture(partitureId, password)
+		} catch (error: any) {
+			if (error?.statusCode !== 401) {
+				throw error
+			}
+
+			const enteredPassword = await requestPartiturePassword(
+				shouldShowRetryMessage ? 'Contraseña incorrecta. Inténtalo de nuevo.' : ''
+			)
+
+			if (!enteredPassword) {
+				throw createError({ statusCode: 401, statusMessage: 'Password required' })
+			}
+
+			password = enteredPassword
+			shouldShowRetryMessage = true
+		}
+	}
+}
+
+function isForbiddenError(error: unknown): boolean {
+	const code = (error as any)?.cause?.data?.errors?.[0]?.extensions?.code
+	const status = (error as any)?.statusCode || (error as any)?.cause?.statusCode
+	const message = String((error as any)?.message || '')
+
+	return code === 'FORBIDDEN' || status === 403 || message.includes('FORBIDDEN')
+}
+
+function handleBeforeUnload(event: BeforeUnloadEvent) {
+	if (!hasUnsavedChanges.value) {
+		return
+	}
+
+	event.preventDefault()
+	event.returnValue = ''
+}
+
+let saveSong = async (notify = true, forceAskClone = false) => {
+	const hasCurrentPartiture = typeof currentPartitureId.value === 'string'
+	let shouldCreateCopy = !hasCurrentPartiture
+
+	if (!shouldCreateCopy && (songStore.user === undefined || forceAskClone)) {
+		const confirmed = await requestConfirmation('Crear copia', 'Vas a crear una nueva copia de la canción, ¿estás seguro?')
+		if (!confirmed) {
+			return
+		}
+		shouldCreateCopy = true
+	}
+
+	if (!shouldCreateCopy && typeof currentPartitureId.value === 'string') {
+		try {
+			await updatePartiture(currentPartitureId.value)
+			markCurrentSongAsPersisted()
+		} catch (error) {
+			if (isForbiddenError(error)) {
+				return await saveSong(notify, true)
+			}
+
+			return await saveSong(notify, true)
+		}
+	} else {
+		let createdPartiture = await createPartiture()
+
+		if (createdPartiture) {
+			currentPartitureId.value = createdPartiture
+			canManageCurrentPartiture.value = Boolean(songStore.user)
+			partitureShareVisibility.value = songStore.user ? 'private' : 'public'
+			markCurrentSongAsPersisted()
+
+			await navigateTo({
+				name: 'Partiture',
+				params: {
+					id: createdPartiture
+				}
+			})
+		}
+	}
+
+	navigator.clipboard.writeText(window.location.href)
+
+	if (notify) {
+		toast.add({ title: 'Enlace copiado al portapapeles', color: 'primary' })
+	}
+}
+
+function requestConfirmation(title: string, message: string): Promise<boolean> {
+	confirmDialogTitle.value = title
+	confirmDialogMessage.value = message
+	showConfirmModal.value = true
+
+	return new Promise((resolve) => {
+		confirmResolver = resolve
+	})
+}
+
+function resolveConfirm(value: boolean) {
+	showConfirmModal.value = false
+	if (confirmResolver) {
+		confirmResolver(value)
+		confirmResolver = null
+	}
+}
+
+onBeforeRouteUpdate(async (to) => {
+	const confirmed = await confirmDiscardUnsavedChanges()
+	if (!confirmed) {
+		return false
+	}
+
+	await initializeCanvasRoute(to)
+})
+
+onBeforeRouteLeave(async () => {
+	const confirmed = await confirmDiscardUnsavedChanges()
+	if (!confirmed) {
+		return false
+	}
+})
+
+onMounted(async () => {
+	updateResponsiveMode()
+	window.addEventListener('resize', updateResponsiveMode)
+	window.addEventListener('orientationchange', updateResponsiveMode)
+	window.addEventListener('beforeunload', handleBeforeUnload)
+
+	await initializeCanvasRoute(route)
 
 	dragAndDrop({
 		parent: compositionRef,
@@ -1711,6 +1854,7 @@ onBeforeUnmount(() => {
 
 	window.removeEventListener('resize', updateResponsiveMode)
 	window.removeEventListener('orientationchange', updateResponsiveMode)
+	window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 
 
