@@ -158,8 +158,19 @@
 										aria-label="Imprimir composición en PDF"
 									/>
 								</UTooltip>
+								<UTooltip text="Descargar composición como MP3">
+									<UButton
+										size="sm"
+										class="h-8 md:h-9"
+										icon="i-lucide-download"
+										variant="ghost"
+										:disabled="songStore.arrangement.length === 0 || isExporting"
+										:loading="isExporting"
+										@click="downloadCompositionMp3"
+										aria-label="Descargar composición como MP3"
+									/>
+								</UTooltip>
 							</div>
-
 						</div>
 
 						<div
@@ -712,6 +723,7 @@ import { dragAndDrop } from '@formkit/drag-and-drop/vue';
 import type { Note, Section } from '@/stores/songStore';
 import { buildCompositionFromLegacySong, normalizeCompositionData } from '@/utils/composition';
 import { createId } from '@/utils/id';
+import { useAudioExporter } from '@/composables/useAudioExporter';
 
 type MobilePanel = 'library' | 'composition' | 'editor'
 type MobileSidebarPanel = 'library' | 'composition'
@@ -745,6 +757,7 @@ const passwordModalError = ref('')
 let passwordModalResolver: ((value: string | null) => void) | null = null
 const composeSectionId = ref('')
 const composeRepeats = ref(1)
+const { exportComposition, isExporting } = useAudioExporter()
 const isMobileViewport = ref(false)
 const isLandscapeOrientation = ref(false)
 const mobileActivePanel = ref<MobilePanel>('library')
@@ -1288,6 +1301,20 @@ async function printCompositionPdf() {
 	document.title = printableTitle
 	window.addEventListener('afterprint', restoreTitle, { once: true })
 	window.print()
+}
+
+async function downloadCompositionMp3() {
+	if (songStore.arrangement.length === 0 || isExporting.value) {
+		return
+	}
+
+	try {
+		await exportComposition(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore.name)
+		toast.add({ title: 'MP3 descargado', color: 'primary' })
+	} catch (error) {
+		console.error('Error exporting MP3:', error)
+		toast.add({ title: 'Error al generar el MP3', color: 'error' })
+	}
 }
 
 let addSection = (instrumentIndex?: number) => {

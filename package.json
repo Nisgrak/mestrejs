@@ -29,6 +29,7 @@
 		"vue-tsc": "^3.2.4"
 	},
 	"dependencies": {
+		"@breezystack/lamejs": "^1.2.7",
 		"@fingerprintjs/fingerprintjs": "^5.0.1",
 		"@formkit/drag-and-drop": "^0.5.3",
 		"@pinia/nuxt": "^0.11.3",
