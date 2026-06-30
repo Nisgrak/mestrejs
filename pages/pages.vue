@@ -12,15 +12,22 @@
 				</div>
 			</template>
 
-			<UAlert
-				v-if="errorMessage"
-				class="mb-4"
-				color="error"
-				variant="soft"
-				title="No se pudieron cargar las páginas"
-				:description="errorMessage"
-			/>
+		<UAlert
+			v-if="errorMessage"
+			class="mb-4"
+			color="error"
+			variant="soft"
+			title="No se pudieron cargar las páginas"
+			:description="errorMessage"
+		/>
 
+		<div v-if="isLoading" class="space-y-3">
+			<USkeleton class="h-16 w-full rounded-md" />
+			<USkeleton class="h-16 w-full rounded-md" />
+			<USkeleton class="h-16 w-full rounded-md" />
+		</div>
+
+		<template v-else>
 			<div class="grid gap-3 md:hidden">
 				<div
 					v-if="pages.length === 0"
@@ -175,7 +182,8 @@
 					</tbody>
 				</table>
 			</div>
-		</UPageCard>
+		</template>
+	</UPageCard>
 
 		<UModal
 			v-model:open="showDeleteModal"
@@ -286,6 +294,7 @@ definePageMeta({
 
 const pages = ref<PageRecord[]>([])
 const partitures = ref<Partiture[]>([])
+const isLoading = ref(true)
 const showDialogCreate = ref(false)
 const showDeleteModal = ref(false)
 const isSaving = ref(false)
@@ -474,6 +483,7 @@ async function confirmDeletePage() {
 
 async function loadPages() {
 	errorMessage.value = ''
+	isLoading.value = true
 
 	try {
 		const temp = await $fetch<PageRecord[]>('/api/pages')
@@ -482,6 +492,8 @@ async function loadPages() {
 	} catch {
 		pages.value = []
 		errorMessage.value = 'Revisa tu sesión e inténtalo de nuevo.'
+	} finally {
+		isLoading.value = false
 	}
 }
 

@@ -1073,7 +1073,10 @@ const partitureVisibilityOptions = [
 const showPasswordModal = ref(false)
 const passwordModalValue = ref('')
 const passwordModalError = ref('')
-const isLoadingPartiture = ref(false)
+const isLoadingPartiture = ref(() => {
+	const r = useRoute()
+	return Boolean(r.params.id || r.query.id)
+})
 let passwordModalResolver: ((value: string | null) => void) | null = null
 const composeSectionId = ref('')
 const composeRepeats = ref(1)

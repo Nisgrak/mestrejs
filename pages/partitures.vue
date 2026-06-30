@@ -1,8 +1,24 @@
 <template>
 	<div class="mx-auto w-full max-w-5xl px-4 py-8">
-		<div class="rounded-lg border border-slate-200 bg-white/80 p-5">
-			<h2 class="mb-4 text-xl font-semibold">Partituras</h2>
-			<div class="grid gap-3 md:hidden">
+		<UPageCard
+			title="Partituras"
+			description="Gestiona tus partituras, configura su visibilidad y compártelas."
+		>
+		<template #footer>
+			<div class="flex justify-end">
+				<UButton color="primary" icon="i-lucide-plus" :loading="isCreating" @click="createPartiture">
+					Crear partitura
+				</UButton>
+			</div>
+		</template>
+
+		<div v-if="isLoading" class="space-y-3">
+			<USkeleton class="h-20 w-full rounded-md" />
+			<USkeleton class="h-20 w-full rounded-md" />
+			<USkeleton class="h-20 w-full rounded-md" />
+		</div>
+
+		<div v-else class="grid gap-3 md:hidden">
 				<div
 					v-if="partitures.length === 0"
 					class="rounded-md border border-dashed border-slate-200 px-4 py-8 text-center text-slate-500"
@@ -75,7 +91,13 @@
 				</article>
 			</div>
 
-			<div class="hidden overflow-x-auto md:block">
+			<div v-if="isLoading" class="hidden space-y-3 md:block">
+			<USkeleton class="h-10 w-full rounded-md" />
+			<USkeleton class="h-10 w-full rounded-md" />
+			<USkeleton class="h-10 w-full rounded-md" />
+		</div>
+
+		<div v-else class="hidden overflow-x-auto md:block">
 				<table class="w-full table-fixed border-collapse text-left">
 					<colgroup>
 						<col>
@@ -154,7 +176,7 @@
 					</tbody>
 				</table>
 			</div>
-		</div>
+		</UPageCard>
 
 		<UModal
 			v-model:open="showDeleteModal"
@@ -244,6 +266,8 @@ definePageMeta({
 })
 
 const partitures = ref<PartitureRow[]>([])
+const isLoading = ref(true)
+const isCreating = ref(false)
 const showDeleteModal = ref(false)
 const selectedPartitureId = ref<string | null>(null)
 const showShareModal = ref(false)
@@ -254,6 +278,18 @@ const isSavingShare = ref(false)
 
 async function openPartiture(id: string) {
 	await navigateTo({ name: 'Canvas', query: { id } })
+}
+
+async function createPartiture() {
+	if (isCreating.value) return
+
+	isCreating.value = true
+
+	try {
+		await navigateTo({ name: 'Canvas' })
+	} finally {
+		isCreating.value = false
+	}
 }
 
 async function deletePartiture(id: string) {
@@ -342,14 +378,20 @@ async function confirmDeletePartiture() {
 }
 
 async function refresh() {
-	const temp = await $fetch<PartitureRow[]>('/api/partitures')
+	isLoading.value = true
 
-	if (!temp || temp.length === 0) {
-		partitures.value = []
-		return
+	try {
+		const temp = await $fetch<PartitureRow[]>('/api/partitures')
+
+		if (!temp || temp.length === 0) {
+			partitures.value = []
+			return
+		}
+
+		partitures.value = [...temp]
+	} finally {
+		isLoading.value = false
 	}
-
-	partitures.value = [...temp]
 }
 
 onMounted(async () => {
