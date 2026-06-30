@@ -8,14 +8,14 @@
 				'mb-2 flex w-full items-center gap-2 md:gap-3',
 				horizontalView
 					? '-mt-2 min-h-11 flex-nowrap overflow-visible md:flex-nowrap md:!mb-0 md:w-[600px] md:bg-white md:px-3 md:py-2'
-					: 'flex-wrap'
+					: 'flex-nowrap'
 			]"
 			ref="controlsRowRef"
 		>
 			<div
 				:class="horizontalView
 					? 'relative z-30 flex h-50px w-32 shrink-0 items-center bg-white md:w-52 md:flex-none md:shrink-0'
-					: 'w-full md:w-48'"
+					: 'min-w-0 flex-1 md:w-48 md:flex-none'"
 				:style="aliasPinStyle"
 				ref="aliasBoxRef"
 			>
@@ -26,83 +26,40 @@
 					aria-label="Nombre del instrumento"
 				/>
 			</div>
-			<div
-				class="flex h-8 items-center gap-1 rounded-md border border-slate-200 px-1 md:h-9"
-				:class="horizontalView ? 'relative z-10 w-auto shrink-0' : 'w-full md:w-auto'"
-				:style="controlsPinStyle"
-			>
-				<UTooltip text="Añadir fila">
-					<UButton
-						class="h-8 px-1.5 md:h-9 md:px-2"
-						icon="i-lucide-plus"
-						variant="ghost"
-						@click="addRow"
-						aria-label="Añadir fila"
-					/>
-				</UTooltip>
-				<UTooltip text="Borrar fila">
-					<UButton
-						class="h-8 px-1.5 md:h-9 md:px-2"
-						icon="i-lucide-minus"
-						variant="ghost"
-						@click="removeRow"
-						aria-label="Borrar fila"
-					/>
-				</UTooltip>
-				<UTooltip text="Configurar notas">
-					<UButton
-						class="h-8 px-1.5 md:h-9 md:px-2"
-						icon="i-lucide-sliders-horizontal"
-						variant="ghost"
-						@click="showDialogNotes = true"
-						aria-label="Configurar notas"
-					/>
-				</UTooltip>
-				<UTooltip text="Duplicar instrumento">
-					<UButton
-						class="h-8 px-1.5 md:h-9 md:px-2"
-						icon="i-lucide-copy"
-						variant="ghost"
-						@click="emit('duplicate')"
-						aria-label="Duplicar instrumento"
-					/>
-				</UTooltip>
-				<UTooltip text="Borrar instrumento">
-					<UButton
-						class="h-8 px-1.5 md:h-9 md:px-2"
-						icon="i-lucide-trash-2"
-						variant="ghost"
-						color="error"
-						@click="askDelete()"
-						aria-label="Borrar instrumento"
-					/>
-				</UTooltip>
-			</div>
-			<div
-				class="flex items-center gap-1.5 md:min-w-0 md:gap-2"
-				:class="horizontalView ? 'relative z-10 w-28 shrink-0 md:w-auto' : 'w-full md:w-auto'"
-				:style="controlsPinStyle"
-			>
-				<UTooltip :text="instrument.vol !== 0 ? 'Silenciar instrumento' : 'Activar sonido'">
-					<UButton
-						class="h-8 px-1.5 md:h-9 md:px-2"
-						:icon="instrument.vol !== 0 ? 'i-lucide-volume-2' : 'i-lucide-volume-x'"
-						variant="ghost"
-						:aria-label="instrument.vol !== 0 ? 'Silenciar instrumento' : 'Activar sonido'"
-						@click="toggleMute"
-					/>
-				</UTooltip>
-				<USlider
-					class="min-w-0 flex-1 md:w-24 md:flex-none md:shrink-0"
-					:model-value="instrument.vol"
-					:min="0"
-					:max="1"
-					:step="0.01"
-					aria-label="Volumen"
-					@update:model-value="onVolumeInput"
+			<UTooltip text="Añadir fila">
+				<UButton
+					class="h-8 px-1.5 md:h-9 md:px-2"
+					icon="i-lucide-plus"
+					variant="ghost"
+					@click="addRow"
+					aria-label="Añadir fila"
 				/>
-				<span class="w-7 text-right text-xs">{{ Math.round(instrument.vol * 100) }}</span>
-			</div>
+			</UTooltip>
+			<UTooltip text="Quitar fila">
+				<UButton
+					class="h-8 px-1.5 md:h-9 md:px-2"
+					icon="i-lucide-minus"
+					variant="ghost"
+					:disabled="instrument.noteLines.length <= 1"
+					@click="removeRow"
+					aria-label="Quitar fila"
+				/>
+			</UTooltip>
+			<UDropdownMenu
+				:items="[
+					{ label: 'Volumen', icon: 'i-lucide-volume-2', onSelect: () => showVolumeModal = true },
+					{ label: 'Configurar notas', icon: 'i-lucide-sliders-horizontal', onSelect: () => showDialogNotes = true },
+					{ label: 'Duplicar', icon: 'i-lucide-copy', onSelect: () => emit('duplicate') },
+					{ label: 'Borrar', icon: 'i-lucide-trash-2', color: 'error', onSelect: askDelete }
+				]"
+			>
+				<UButton
+					class="h-8 px-1.5 md:h-9 md:px-2"
+					icon="i-lucide-ellipsis-vertical"
+					variant="ghost"
+					aria-label="Más acciones del instrumento"
+				/>
+			</UDropdownMenu>
 		</div>
 		<div
 			class="w-full gap-10px"
@@ -200,6 +157,35 @@
 				</div>
 			</template>
 		</UModal>
+
+		<UModal
+			v-model:open="showVolumeModal"
+			title="Volumen"
+			:ui="{ content: 'sm:max-w-xs' }"
+		>
+			<template #body>
+				<div class="grid gap-4">
+					<div class="flex items-center gap-3">
+						<UButton
+							:icon="instrument.vol !== 0 ? 'i-lucide-volume-2' : 'i-lucide-volume-x'"
+							variant="ghost"
+							:aria-label="instrument.vol !== 0 ? 'Silenciar' : 'Activar sonido'"
+							@click="toggleMute"
+						/>
+						<USlider
+							class="min-w-0 flex-1"
+							:model-value="instrument.vol"
+							:min="0"
+							:max="1"
+							:step="0.01"
+							aria-label="Volumen"
+							@update:model-value="onVolumeInput"
+						/>
+						<span class="w-8 text-right text-sm tabular-nums">{{ Math.round(instrument.vol * 100) }}%</span>
+					</div>
+				</div>
+			</template>
+		</UModal>
 	</div>
 </template>
 
@@ -233,8 +219,9 @@ let askDelete = () => {
 	showDeleteInstrumentModal.value = true
 }
 
-let showDialogNotes = ref(false)
-let showDeleteInstrumentModal = ref(false)
+	let showDialogNotes = ref(false)
+	let showDeleteInstrumentModal = ref(false)
+	let showVolumeModal = ref(false)
 const notesRefs = useTemplateRefsList<InstanceType<typeof Note>>()
 const notesScrollContainerRef = ref<HTMLElement | null>(null)
 const controlsRowRef = ref<HTMLElement | null>(null)

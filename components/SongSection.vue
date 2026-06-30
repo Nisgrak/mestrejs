@@ -7,24 +7,23 @@
 		<div class="flex flex-wrap">
 			<div
 				ref="sectionControlsRef"
-				class="mb-3 flex flex-wrap items-center gap-1.5 md:mb-5 md:gap-3"
+				class="mb-3 flex items-center gap-1.5 md:mb-5 md:gap-3"
 				:style="sectionControlsStyle"
 				:class="{
 					'w-[320px] flex-nowrap overflow-x-auto bg-white py-2 lg:w-[600px]': horizontalView,
-					'w-full flex-wrap': !horizontalView
+					'w-full flex-nowrap': !horizontalView
 				}"
 			>
 				<UInput
-					class="font-medium"
-					:class="horizontalView ? 'min-w-0 flex-1 text-base md:w-44 md:flex-none md:shrink-0' : 'w-full text-base md:w-72 md:text-xl'"
+					class="font-medium min-w-0 flex-1"
+					:class="horizontalView ? 'text-base md:w-44 md:flex-none md:shrink-0' : 'text-base md:w-72 md:text-xl md:flex-none'"
 					:model-value="section.name"
 					@update:model-value="emit('update:section', Object.assign(section, { name: $event }))"
 					aria-label="Nombre de la sección"
 				/>
 
 				<div
-					class="flex h-8 items-center gap-0 overflow-hidden rounded-md border border-slate-200 md:h-9 md:shrink-0"
-					:class="horizontalView ? 'w-auto shrink-0' : 'w-full md:w-auto'"
+					class="flex h-8 shrink-0 items-center gap-0 overflow-hidden rounded-md border border-slate-200 md:h-9"
 				>
 					<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir sección'">
 						<UButton

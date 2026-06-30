@@ -41,7 +41,11 @@
 			<slot />
 		</main>
 
-		<div v-show="route.name !== 'Contact'" class="no-print fixed bottom-5 left-5 z-50">
+		<div
+			v-show="route.name !== 'Contact'"
+			class="no-print contact-fab fixed left-5"
+			:class="isCanvasRoute ? 'contact-fab--canvas z-40' : 'z-50'"
+		>
 			<UTooltip text="Contacto">
 				<UButton color="primary" variant="solid" square size="lg" icon="i-lucide-circle-help" aria-label="Contacto" :to="{ name: 'Contact' }" />
 			</UTooltip>
@@ -55,6 +59,8 @@ let songStore = useSongStore()
 const { logout: logoutDirectus } = useDirectusAuth()
 let route = useRoute()
 
+const isCanvasRoute = computed(() => route.name === 'Canvas' || route.name === 'Partiture')
+
 const logout = async () => {
 	await logoutDirectus()
 	songStore.user = undefined
@@ -65,6 +71,26 @@ const logout = async () => {
 @media print {
 	.no-print {
 		display: none !important;
+	}
+}
+
+.contact-fab {
+	bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+.contact-fab--canvas {
+	bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (orientation: landscape) {
+	.contact-fab--canvas {
+		bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+	}
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+	.contact-fab--canvas {
+		bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
 	}
 }
 </style>
