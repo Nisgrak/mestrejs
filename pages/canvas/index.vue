@@ -41,7 +41,9 @@
 					</div>
 				</div>
 
-				<div class="sticky top-0 z-40 border-b border-default bg-white shadow-sm">
+				<div
+					class="sticky top-0 z-[45] min-h-[49px] border-b border-default bg-white shadow-sm md:min-h-[59px]"
+				>
 					<!-- Desktop toolbar -->
 					<div
 						class="w-full items-center justify-center gap-2 px-5 py-2"

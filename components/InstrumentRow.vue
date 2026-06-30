@@ -71,7 +71,7 @@
 				v-for="(noteLine, indexRow) in instrument.noteLines"
 				:key="indexRow"
 				class="gap-10px"
-				:class="[`lg:grid-cols-${beat.numOfGroups}`, horizontalView ? 'flex shrink-0 flex-nowrap' : 'grid w-full grid-cols-1 justify-items-center']"
+				:class="[numOfGroupsClass, horizontalView ? 'flex shrink-0 flex-nowrap' : 'grid w-full grid-cols-1 justify-items-center']"
 			>
 				<div
 					v-for="(group, indexGroup) in noteLine"
@@ -271,6 +271,14 @@ let removeRow = () => {
 }
 
 let beatsPerRow = computed(() => props.beat.beatsPerBar * props.beat.numOfGroups)
+
+const NUM_OF_GROUPS_CLASS: Record<number, string> = {
+	2: 'custom-grid-cols-2',
+	3: 'custom-grid-cols-3',
+	4: 'custom-grid-cols-4',
+}
+
+const numOfGroupsClass = computed(() => NUM_OF_GROUPS_CLASS[props.beat.numOfGroups] || 'custom-grid-cols-4')
 
 let getStartNote = (indexRow: number, indexGroup: number) => {
 	return (indexRow - 1) * beatsPerRow.value + props.beat.beatsPerBar * indexGroup
@@ -566,6 +574,12 @@ defineExpose({
 
 .instrument.beat-6\/8 .note.show-note:nth-child(4) {
 	--at-apply: bg-gray-100;
+}
+
+@media (min-width: 1238px) {
+	.custom-grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.custom-grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.custom-grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 .note:last-child {
