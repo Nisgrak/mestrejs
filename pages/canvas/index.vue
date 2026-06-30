@@ -1,5 +1,8 @@
 <template>
-	<div class="overflow-x-clip">
+	<div
+		class="overflow-x-clip"
+		:aria-busy="isLoadingPartiture ? 'true' : undefined"
+	>
 		<div
 			v-if="accessError"
 			class="mx-auto w-full max-w-3xl px-4 py-10 md:px-8"
@@ -19,6 +22,24 @@
 
 		<template v-else>
 			<div class="screen-only">
+				<div
+					v-if="isLoadingPartiture"
+					class="fixed inset-0 z-50 flex items-center justify-center bg-white/90 px-4 backdrop-blur-sm"
+					role="status"
+					aria-live="polite"
+				>
+					<div class="grid justify-items-center gap-3 rounded-xl border border-default bg-white px-6 py-5 text-center shadow-xl">
+						<UIcon
+							name="i-lucide-loader-circle"
+							class="h-8 w-8 animate-spin text-primary"
+						/>
+						<div class="grid gap-1">
+							<p class="text-sm font-semibold text-gray-900">Cargando partitura</p>
+							<p class="text-xs text-gray-500">Preparando el ritmo y la composición...</p>
+						</div>
+					</div>
+				</div>
+
 				<div class="sticky top-0 z-40 border-b border-default bg-white shadow-sm">
 					<div
 						class="flex w-full items-center bg-white px-2 py-1.5 md:justify-center md:gap-3 md:px-5 md:py-2"
@@ -479,8 +500,9 @@
 											type="number"
 											min="1"
 											:max="MAX_ARRANGEMENT_ITEM_REPEATS"
-											class="w-30"
+											class="w-32 shrink-0"
 											icon="i-lucide-repeat-2"
+											:ui="{ base: 'pl-9 text-center tabular-nums' }"
 											placeholder="Reps"
 											aria-label="Repeticiones del bloque"
 										/>
@@ -539,8 +561,9 @@
 											type="number"
 											min="1"
 											:max="MAX_ARRANGEMENT_ITEM_REPEATS"
-											class="w-30"
+											class="w-32 shrink-0"
 											icon="i-lucide-repeat-2"
+											:ui="{ base: 'pl-9 text-center tabular-nums' }"
 											placeholder="Reps"
 											aria-label="Repeticiones del bloque"
 											@click.stop
@@ -821,6 +844,7 @@ const partitureVisibilityOptions = [
 const showPasswordModal = ref(false)
 const passwordModalValue = ref('')
 const passwordModalError = ref('')
+const isLoadingPartiture = ref(false)
 let passwordModalResolver: ((value: string | null) => void) | null = null
 const composeSectionId = ref('')
 const composeRepeats = ref(1)
@@ -1884,6 +1908,7 @@ function resetCanvasState() {
 	showPasswordModal.value = false
 	passwordModalValue.value = ''
 	passwordModalError.value = ''
+	isLoadingPartiture.value = false
 	composeRepeats.value = 1
 	selectedSectionId.value = ''
 	selectedArrangementItemId.value = ''
@@ -2091,6 +2116,7 @@ async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 		songStore.name = newFormat.name
 	} else if (typeof canvasRoute.query.id === 'string' || typeof canvasRoute.params.id === "string" && canvasRoute.params.id) {
 		accessError.value = null
+		isLoadingPartiture.value = true
 		let partiture = ""
 
 		if (typeof canvasRoute.query.id === 'string') {
@@ -2139,6 +2165,8 @@ async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 				}
 
 			return
+		} finally {
+			isLoadingPartiture.value = false
 		}
 	} else {
 		createBlankPartiture(shouldNotifyNewPartiture)
@@ -2162,6 +2190,7 @@ async function loadPartitureWithPasswordFlow(partitureId: string) {
 				throw error
 			}
 
+			isLoadingPartiture.value = false
 			const enteredPassword = await requestPartiturePassword(
 				shouldShowRetryMessage ? 'Contraseña incorrecta. Inténtalo de nuevo.' : ''
 			)
@@ -2172,6 +2201,7 @@ async function loadPartitureWithPasswordFlow(partitureId: string) {
 
 			password = enteredPassword
 			shouldShowRetryMessage = true
+			isLoadingPartiture.value = true
 		}
 	}
 }
