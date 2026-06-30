@@ -10,7 +10,6 @@
 
 <script lang="ts" setup>
 import { onMounted } from 'vue';
-import unmuteAudio from "unmute-ios-audio";
 import posthog from 'posthog-js';
 
 useServerSeoMeta({
@@ -24,8 +23,6 @@ useServerSeoMeta({
 let songStore = useSongStore()
 
 onMounted(async () => {
-
-	unmuteAudio();
 
 	const { token } = useDirectusToken();
 

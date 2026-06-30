@@ -1,9 +1,20 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { Howl } from 'howler';
 import { buildArrangementFromLibrary, buildLegacySongFromComposition } from '@/utils/composition'
 
 type DirectusUser = Record<string, any>
+
+interface PossibleInstrumentNote {
+	icon: string
+	printSymbol: string
+	src?: string[]
+	files?: unknown[]
+}
+
+interface InstrumentDefinition {
+	name: string
+	possibleNotes: PossibleInstrumentNote[]
+}
 
 export const useSongStore = defineStore('song', () => {
 	const bpm = ref(90)
@@ -42,7 +53,7 @@ export const useSongStore = defineStore('song', () => {
 
 	const user = ref<DirectusUser | undefined>(undefined)
 
-	const instruments = [
+	const instruments: InstrumentDefinition[] = [
 		{
 			name: 'Alfaia',
 			possibleNotes: [
@@ -54,12 +65,12 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-x',
 					printSymbol: 'X',
-					howls: new Howl({ src: ['/sounds/alfaia/upperNote.mp3', '/sounds/alfaia/upperNote.wav'], preload: true })
+					src: ['/sounds/alfaia/upperNote.mp3', '/sounds/alfaia/upperNote.wav']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
-					howls: new Howl({ src: ['/sounds/alfaia/lowerNote.mp3', '/sounds/alfaia/lowerNote.wav'], preload: true })
+					src: ['/sounds/alfaia/lowerNote.mp3', '/sounds/alfaia/lowerNote.wav']
 				}
 			]
 		},
@@ -74,12 +85,12 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-x',
 					printSymbol: 'X',
-					howls: new Howl({ src: ['/sounds/caixa/upperNote.mp3', '/sounds/caixa/upperNote.wav'], preload: true })
+					src: ['/sounds/caixa/upperNote.mp3', '/sounds/caixa/upperNote.wav']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
-					howls: new Howl({ src: ['/sounds/caixa/lowerNote.mp3', '/sounds/caixa/lowerNote.wav'], preload: true })
+					src: ['/sounds/caixa/lowerNote.mp3', '/sounds/caixa/lowerNote.wav']
 				}
 			]
 		},
@@ -94,12 +105,12 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-x',
 					printSymbol: 'X',
-					howls: new Howl({ src: ['/sounds/gonge/upperNote.mp3', '/sounds/gonge/upperNote.wav'], preload: true })
+					src: ['/sounds/gonge/upperNote.mp3', '/sounds/gonge/upperNote.wav']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
-					howls: new Howl({ src: ['/sounds/gonge/lowerNote.mp3', '/sounds/gonge/lowerNote.wav'], preload: true })
+					src: ['/sounds/gonge/lowerNote.mp3', '/sounds/gonge/lowerNote.wav']
 				}
 			]
 		},
@@ -114,17 +125,17 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-x',
 					printSymbol: 'X',
-					howls: new Howl({ src: ['/sounds/repique/repinique.mp3'], preload: true })
+					src: ['/sounds/repique/repinique.mp3']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
-					howls: new Howl({ src: ['/sounds/repique/lowerNote.mp3', '/sounds/repique/lowerNote.wav'], preload: true })
+					src: ['/sounds/repique/lowerNote.mp3', '/sounds/repique/lowerNote.wav']
 				},
 				{
 					icon: 'i-lucide-circle',
 					printSymbol: 'O',
-					howls: new Howl({ src: ['/sounds/repique/mediumNote.mp3', '/sounds/repique/mediumNote.wav'], preload: true })
+					src: ['/sounds/repique/mediumNote.mp3', '/sounds/repique/mediumNote.wav']
 				}
 			]
 		},
@@ -139,17 +150,17 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-x',
 					printSymbol: 'X',
-					howls: new Howl({ src: ['/sounds/surdo/surdo_grave.mp3'], preload: true })
+					src: ['/sounds/surdo/surdo_grave.mp3']
 				},
 				{
 					icon: 'i-lucide-circle',
 					printSymbol: 'O',
-					howls: new Howl({ src: ['/sounds/surdo/medio.mp3'], preload: true })
+					src: ['/sounds/surdo/medio.mp3']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
-					howls: new Howl({ src: ['/sounds/surdo/surdo_agudo.mp3'], preload: true })
+					src: ['/sounds/surdo/surdo_agudo.mp3']
 				}
 			]
 		},
@@ -164,17 +175,17 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-x',
 					printSymbol: 'B',
-					howls: new Howl({ src: ['/sounds/timba/bass.mp3'], preload: true })
+					src: ['/sounds/timba/bass.mp3']
 				},
 				{
 					icon: 'i-lucide-cookie',
 					printSymbol: 'S',
-					howls: new Howl({ src: ['/sounds/timba/slap.mp3'], preload: true })
+					src: ['/sounds/timba/slap.mp3']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: 'O',
-					howls: new Howl({ src: ['/sounds/timba/open.mp3'], preload: true })
+					src: ['/sounds/timba/open.mp3']
 				}
 			]
 		}

@@ -249,6 +249,52 @@
 				</div>
 
 				<div
+					v-if="audioDebugEnabled"
+					class="fixed bottom-3 right-3 z-[80] max-h-80 w-[min(92vw,30rem)] overflow-hidden rounded-lg border border-slate-300 bg-white/95 text-xs shadow-xl backdrop-blur"
+				>
+					<div class="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
+						<p class="font-semibold text-slate-800">Audio debug</p>
+						<div class="flex items-center gap-1">
+							<UButton
+								size="xs"
+								variant="ghost"
+								:disabled="audioDebugEntries.length === 0"
+								@click="copyAudioDebugEntries"
+							>
+								Copiar
+							</UButton>
+							<UButton
+								size="xs"
+								variant="ghost"
+								@click="audioDebugEntries = []"
+							>
+								Limpiar
+							</UButton>
+						</div>
+					</div>
+					<div class="max-h-68 overflow-y-auto px-3 py-2">
+						<div
+							v-for="(entry, index) in audioDebugEntries"
+							:key="`${entry.time}-${index}`"
+							class="border-b border-slate-100 py-1 last:border-b-0"
+						>
+							<p class="font-mono text-[11px] text-slate-500">{{ entry.time }} · {{ entry.scope }}</p>
+							<p class="text-slate-800">{{ entry.message }}</p>
+							<pre
+								v-if="entry.data"
+								class="mt-1 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-slate-100 p-1 font-mono text-[10px] text-slate-700"
+							>{{ formatAudioDebugData(entry.data) }}</pre>
+						</div>
+						<p
+							v-if="audioDebugEntries.length === 0"
+							class="text-slate-500"
+						>
+							Sin eventos todavía.
+						</p>
+					</div>
+				</div>
+
+				<div
 					v-if="isMobileLandscape && mobileSidePanelOpen"
 					class="fixed inset-0 z-40 bg-black/30"
 					@click="mobileSidePanelOpen = false"
@@ -432,6 +478,7 @@
 											v-model.number="composeRepeats"
 											type="number"
 											min="1"
+											:max="MAX_ARRANGEMENT_ITEM_REPEATS"
 											class="w-30"
 											icon="i-lucide-repeat-2"
 											placeholder="Reps"
@@ -491,6 +538,7 @@
 											v-model.number="item.repeats"
 											type="number"
 											min="1"
+											:max="MAX_ARRANGEMENT_ITEM_REPEATS"
 											class="w-30"
 											icon="i-lucide-repeat-2"
 											placeholder="Reps"
@@ -716,26 +764,45 @@
 
 <script lang="ts" setup>
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useTemplateRefsList } from '@vueuse/core';
 import type { SongSection } from '#build/components';
 import { dragAndDrop } from '@formkit/drag-and-drop/vue';
 import type { Note, Section } from '@/stores/songStore';
-import { buildCompositionFromLegacySong, normalizeCompositionData } from '@/utils/composition';
+import { buildCompositionFromLegacySong, MAX_ARRANGEMENT_ITEM_REPEATS, normalizeArrangementItemRepeats, normalizeCompositionData } from '@/utils/composition';
 import { createId } from '@/utils/id';
 import { useAudioExporter } from '@/composables/useAudioExporter';
+import {
+	assertCanRenderCompositionAudio,
+	buildCompositionAudio,
+	CompositionAudioRenderLimitError,
+	getSectionDurationMs,
+	normalizeCompositionAudioRepeats
+} from '@/utils/compositionAudio';
+import {
+	configurePlaybackAudioSession,
+	getAudioContextDiagnostics,
+	getSharedAudioContext,
+	unlockAudioContext
+} from '@/utils/browserAudio';
+import { emitAudioDebug, type AudioDebugEntry, isAudioDebugEnabled, onAudioDebug } from '@/utils/audioDebug';
 
 type MobilePanel = 'library' | 'composition' | 'editor'
 type MobileSidebarPanel = 'library' | 'composition'
+type PlaybackBlock = {
+	key: string
+	arrangementItemId: string
+	sectionId: string
+	startMs: number
+	endMs: number
+}
 
 definePageMeta({
 	name: "Canvas"
 })
 
-let playingAll = ref(false);
 let playing = ref(false);
 let sectionsRefs = useTemplateRefsList<InstanceType<typeof SongSection>>()
-let instrumentsSoundsList = ref<ReturnType<typeof setTimeout>[]>([])
 type ShareVisibility = 'private' | 'public' | 'password'
 const showConfirmModal = ref(false)
 const confirmDialogTitle = ref('Confirmar acción')
@@ -770,6 +837,20 @@ const currentPartitureId = ref<string | undefined>(undefined)
 let songStore = useSongStore()
 const persistedSongSnapshot = ref('')
 let shouldNotifyNewPartiture = false
+let playbackAudioContext: AudioContext | null = null
+let playbackSource: AudioBufferSourceNode | null = null
+let playbackStartedAtSec = 0
+let playbackDurationMs = 0
+let playbackAnimationFrame = 0
+let playbackRunId = 0
+let playbackBlocks: PlaybackBlock[] = []
+let activePlaybackBlockKey = ''
+let playbackAudioBufferCacheKey = ''
+let playbackAudioBufferCache: AudioBuffer | null = null
+const audioDebugEnabled = ref(false)
+const audioDebugEntries = ref<AudioDebugEntry[]>([])
+let stopAudioDebugListener: (() => void) | null = null
+let playbackDebugFrameCount = 0
 
 const effectiveHorizontalView = computed(() => {
 	if (isMobileViewport.value) {
@@ -806,7 +887,7 @@ const printableArrangement = computed(() => {
 			continue
 		}
 
-		const repeats = Math.max(1, Math.floor(item.repeats || 1))
+		const repeats = normalizeArrangementItemRepeats(item.repeats)
 		blocks.push({
 			key: item.id,
 			title: section.name,
@@ -894,6 +975,78 @@ function syncLegacySongSnapshot() {
 	songStore.syncLegacySectionsFromComposition()
 }
 
+function formatAudioDebugData(data: unknown) {
+	try {
+		return JSON.stringify(data, null, 2)
+	} catch {
+		return String(data)
+	}
+}
+
+function formatDurationMs(durationMs: number) {
+	if (!Number.isFinite(durationMs)) {
+		return 'demasiado larga'
+	}
+
+	const totalSeconds = Math.ceil(durationMs / 1000)
+	const minutes = Math.floor(totalSeconds / 60)
+	const seconds = totalSeconds % 60
+
+	if (minutes === 0) {
+		return `${seconds}s`
+	}
+
+	return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds}s`
+}
+
+function getCompositionAudioLimitDescription(error: unknown) {
+	if (!(error instanceof CompositionAudioRenderLimitError)) {
+		return undefined
+	}
+
+	if (error.reason === 'duration') {
+		return `La composición dura ${formatDurationMs(error.totalDurationMs)}. El límite de audio en el navegador es ${formatDurationMs(error.maxDurationMs)}.`
+	}
+
+	return `La composición expande ${error.renderedSections} bloques. El límite de audio en el navegador es ${error.maxRenderedSections}.`
+}
+
+function recordAudioDebugEntry(entry: AudioDebugEntry) {
+	audioDebugEntries.value = [...audioDebugEntries.value.slice(-49), entry]
+}
+
+async function copyTextToClipboard(text: string) {
+	if (navigator.clipboard?.writeText) {
+		await navigator.clipboard.writeText(text)
+		return
+	}
+
+	const textarea = document.createElement('textarea')
+	textarea.value = text
+	textarea.setAttribute('readonly', '')
+	textarea.style.position = 'fixed'
+	textarea.style.left = '-9999px'
+	document.body.appendChild(textarea)
+	textarea.select()
+	document.execCommand('copy')
+	textarea.remove()
+}
+
+async function copyAudioDebugEntries() {
+	const text = audioDebugEntries.value.map((entry) => {
+		const data = entry.data ? `\n${formatAudioDebugData(entry.data)}` : ''
+		return `[${entry.time}] ${entry.scope}: ${entry.message}${data}`
+	}).join('\n\n')
+
+	try {
+		await copyTextToClipboard(text)
+		toast.add({ title: 'Audio debug copiado', color: 'primary' })
+	} catch (error) {
+		console.error('Error copying audio debug:', error)
+		toast.add({ title: 'No se pudo copiar el debug', color: 'error' })
+	}
+}
+
 function serializeSongSnapshot() {
 	return JSON.stringify({
 		name: songStore.name,
@@ -924,7 +1077,7 @@ function normalizeRepeats(index: number) {
 		return
 	}
 
-	item.repeats = Math.max(1, Math.floor(item.repeats || 1))
+	item.repeats = normalizeArrangementItemRepeats(item.repeats)
 	syncLegacySongSnapshot()
 }
 
@@ -1070,7 +1223,7 @@ function appendSectionToArrangement(sectionId: string, repeats = 1) {
 	songStore.arrangement.push({
 		id: itemId,
 		sectionId,
-		repeats: Math.max(1, Math.floor(repeats || 1))
+		repeats: normalizeArrangementItemRepeats(repeats)
 	})
 	selectedArrangementItemId.value = itemId
 	selectSection(sectionId)
@@ -1254,7 +1407,7 @@ function splitInChunks<T>(items: T[], size: number): T[][] {
 
 function getPrintableInstrumentLines(noteLines: Note[][][], repeats = 1): Note[][][] {
 	const baseGroups = noteLines.flatMap((line) => line.map((group) => [...group]))
-	const normalizedRepeats = Math.max(1, Math.floor(Number(repeats) || 1))
+	const normalizedRepeats = normalizeArrangementItemRepeats(Number(repeats))
 	const groups: Note[][] = []
 
 	for (let repeatIndex = 0; repeatIndex < normalizedRepeats; repeatIndex++) {
@@ -1313,7 +1466,11 @@ async function downloadCompositionMp3() {
 		toast.add({ title: 'MP3 descargado', color: 'primary' })
 	} catch (error) {
 		console.error('Error exporting MP3:', error)
-		toast.add({ title: 'Error al generar el MP3', color: 'error' })
+		toast.add({
+			title: error instanceof CompositionAudioRenderLimitError ? 'La composición es demasiado larga' : 'Error al generar el MP3',
+			description: getCompositionAudioLimitDescription(error),
+			color: 'error'
+		})
 	}
 }
 
@@ -1374,57 +1531,324 @@ let clearNotes = async () => {
 }
 
 
-let play = () => {
-	playingAll.value = true;
-	playing.value = true;
-	let accTime = 0;
+function createPlaybackBlocks() {
+	assertCanRenderCompositionAudio(songStore.arrangement, songStore.sectionLibrary, songStore.bpm)
+	const sectionById = new Map(songStore.sectionLibrary.map((section) => [section.id, section]))
+	const blocks: PlaybackBlock[] = []
+	let currentTimeMs = 0
 
 	for (const arrangementItem of songStore.arrangement) {
-		const sectionRef = sectionsRefs.value.find((item) => item.idSection() === arrangementItem.sectionId)
-		if (!sectionRef) {
+		const section = sectionById.get(arrangementItem.sectionId)
+		if (!section) {
 			continue
 		}
 
-		const playingLength = sectionRef.getPlayingLength()
-		const repeats = Math.max(1, Math.floor(arrangementItem.repeats || 1))
+		const sectionDurationMs = getSectionDurationMs(section, songStore.bpm)
+		const repeats = normalizeCompositionAudioRepeats(arrangementItem.repeats)
 
 		for (let repeatIndex = 0; repeatIndex < repeats; repeatIndex++) {
-			const playTime = accTime
-			instrumentsSoundsList.value.push(setTimeout(() => {
-				selectSection(arrangementItem.sectionId)
-				selectedArrangementItemId.value = arrangementItem.id
-				focusActiveArrangementItem(arrangementItem.id)
-				sectionRef.play(false)
-			}, playTime))
-			accTime += playingLength
+			blocks.push({
+				key: `${arrangementItem.id}:${repeatIndex}`,
+				arrangementItemId: arrangementItem.id,
+				sectionId: arrangementItem.sectionId,
+				startMs: currentTimeMs,
+				endMs: currentTimeMs + sectionDurationMs
+			})
+			currentTimeMs += sectionDurationMs
 		}
 	}
 
-	if (!songStore.repeat) {
-		instrumentsSoundsList.value.push(setTimeout(() => {
-			instrumentsSoundsList.value = []
-			playingAll.value = false
-			playing.value = false
-			activeArrangementItemId.value = ''
-		}, accTime))
-	} else {
-		instrumentsSoundsList.value.push(setTimeout(() => {
-			play()
-		}, accTime))
+	return blocks
+}
+
+function getPlaybackCacheKey() {
+	return JSON.stringify({
+		bpm: songStore.bpm,
+		sectionLibrary: songStore.sectionLibrary,
+		arrangement: songStore.arrangement
+	})
+}
+
+async function getPlaybackAudioBuffer(decodeAudioContext?: AudioContext) {
+	const cacheKey = getPlaybackCacheKey()
+	if (playbackAudioBufferCache && playbackAudioBufferCacheKey === cacheKey) {
+		emitAudioDebug('canvas', 'audio buffer cache hit', {
+			duration: playbackAudioBufferCache.duration,
+			length: playbackAudioBufferCache.length,
+			sampleRate: playbackAudioBufferCache.sampleRate
+		})
+		return playbackAudioBufferCache
+	}
+
+	const startTime = performance.now()
+	emitAudioDebug('canvas', 'building audio buffer', {
+		arrangementItems: songStore.arrangement.length,
+		sections: songStore.sectionLibrary.length,
+		bpm: songStore.bpm,
+		sharedDecodeContext: Boolean(decodeAudioContext)
+	})
+	const audioBuffer = await buildCompositionAudio(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore, { decodeAudioContext })
+	emitAudioDebug('canvas', 'audio buffer built', {
+		duration: audioBuffer.duration,
+		length: audioBuffer.length,
+		sampleRate: audioBuffer.sampleRate,
+		elapsedMs: Math.round(performance.now() - startTime)
+	})
+	playbackAudioBufferCache = audioBuffer
+	playbackAudioBufferCacheKey = cacheKey
+	return audioBuffer
+}
+
+function ensurePlaybackAudioContext() {
+	if (playbackAudioContext) {
+		return playbackAudioContext
+	}
+
+	playbackAudioContext = getSharedAudioContext()
+	return playbackAudioContext
+}
+
+function stopPlaybackSource(stopAudio = true) {
+	if (!playbackSource) {
+		return
+	}
+
+	const source = playbackSource
+	playbackSource = null
+	source.onended = null
+
+	if (stopAudio) {
+		try {
+			source.stop()
+		} catch {
+		}
+	}
+
+	try {
+		source.disconnect()
+	} catch {
 	}
 }
-let pause = (fullPause = true) => {
-	playingAll.value = false;
-	playing.value = false;
+
+function cancelPlaybackAnimationFrame() {
+	if (!playbackAnimationFrame || typeof window === 'undefined') {
+		return
+	}
+
+	cancelAnimationFrame(playbackAnimationFrame)
+	playbackAnimationFrame = 0
+}
+
+function clearPlaybackHighlights() {
+	for (const sectionRef of sectionsRefs.value) {
+		sectionRef.clearPlaybackHighlights()
+	}
+}
+
+function findPlaybackBlock(playheadMs: number) {
+	let low = 0
+	let high = playbackBlocks.length - 1
+	let candidate: PlaybackBlock | null = null
+
+	while (low <= high) {
+		const middle = Math.floor((low + high) / 2)
+		const block = playbackBlocks[middle]
+
+		if (block.startMs <= playheadMs) {
+			candidate = block
+			low = middle + 1
+		} else {
+			high = middle - 1
+		}
+	}
+
+	return candidate && candidate.endMs > playheadMs ? candidate : null
+}
+
+function syncPlaybackVisuals(playheadMs: number) {
+	const activeBlock = findPlaybackBlock(playheadMs)
+
+	if (!activeBlock) {
+		if (audioDebugEnabled.value) {
+			emitAudioDebug('canvas', 'no active playback block', { playheadMs, blocks: playbackBlocks.length })
+		}
+		activePlaybackBlockKey = ''
+		activeArrangementItemId.value = ''
+		clearPlaybackHighlights()
+		return
+	}
+
+	if (activePlaybackBlockKey !== activeBlock.key) {
+		activePlaybackBlockKey = activeBlock.key
+		emitAudioDebug('canvas', 'active playback block changed', {
+			key: activeBlock.key,
+			sectionId: activeBlock.sectionId,
+			arrangementItemId: activeBlock.arrangementItemId,
+			playheadMs: Math.round(playheadMs),
+			startMs: activeBlock.startMs,
+			endMs: activeBlock.endMs
+		})
+		clearPlaybackHighlights()
+		selectSection(activeBlock.sectionId)
+		selectedArrangementItemId.value = activeBlock.arrangementItemId
+		focusActiveArrangementItem(activeBlock.arrangementItemId)
+	}
+
+	const sectionRef = sectionsRefs.value.find((item) => item.idSection() === activeBlock.sectionId)
+	if (!sectionRef) {
+		emitAudioDebug('canvas', 'section ref not found for active block', { sectionId: activeBlock.sectionId })
+	}
+	sectionRef?.syncPlaybackTime(playheadMs - activeBlock.startMs, effectiveHorizontalView.value)
+}
+
+function finishPlayback(stopAudio = false) {
+	cancelPlaybackAnimationFrame()
+	stopPlaybackSource(stopAudio)
+	playing.value = false
+	songStore.playing = false
+	activePlaybackBlockKey = ''
+	activeArrangementItemId.value = ''
+	clearPlaybackHighlights()
+}
+
+function runPlaybackFrame(runId: number) {
+	if (!playing.value || runId !== playbackRunId || playbackDurationMs <= 0) {
+		return
+	}
+
+	const elapsedMs = playbackAudioContext ? Math.max(0, (playbackAudioContext.currentTime - playbackStartedAtSec) * 1000) : 0
+
+	if (!songStore.repeat && elapsedMs >= playbackDurationMs) {
+		syncPlaybackVisuals(playbackDurationMs - 0.001)
+		finishPlayback(true)
+		return
+	}
+
+	const playheadMs = songStore.repeat ? elapsedMs % playbackDurationMs : Math.min(elapsedMs, playbackDurationMs)
+	if (playbackDebugFrameCount < 5) {
+		playbackDebugFrameCount++
+		emitAudioDebug('canvas', 'playback frame', {
+			frame: playbackDebugFrameCount,
+			elapsedMs: Math.round(elapsedMs),
+			playheadMs: Math.round(playheadMs),
+			audioContextTime: playbackAudioContext?.currentTime
+		})
+	}
+	syncPlaybackVisuals(playheadMs)
+	playbackAnimationFrame = requestAnimationFrame(() => runPlaybackFrame(runId))
+}
+
+async function startPlaybackWithWebAudio(runId: number) {
+	emitAudioDebug('canvas', 'web audio playback start')
+	emitAudioDebug('canvas', 'audio session playback request', configurePlaybackAudioSession())
+	const audioContext = ensurePlaybackAudioContext()
+	if (!audioContext) {
+		throw new Error('AudioContext is not available')
+	}
+
+	audioContext.onstatechange = () => emitAudioDebug('canvas', 'web audio state changed', getAudioContextDiagnostics(audioContext))
+	emitAudioDebug('canvas', 'web audio unlock begin', getAudioContextDiagnostics(audioContext))
+	const unlockResult = await unlockAudioContext(audioContext)
+	emitAudioDebug('canvas', 'web audio unlock result', unlockResult)
+	if (audioContext.state !== 'running') {
+		throw new Error(`AudioContext did not start: ${audioContext.state}`)
+	}
+	const audioBuffer = await getPlaybackAudioBuffer(audioContext)
+
+	if (runId !== playbackRunId || !playing.value) {
+		emitAudioDebug('canvas', 'web audio start aborted after buffer', { runId, playbackRunId, playing: playing.value })
+		return
+	}
+
+	const source = audioContext.createBufferSource()
+	source.buffer = audioBuffer
+	source.loop = songStore.repeat
+	source.connect(audioContext.destination)
+	source.onended = () => {
+		if (!songStore.repeat && runId === playbackRunId) {
+			finishPlayback(false)
+		}
+	}
+
+	playbackSource = source
+	playbackStartedAtSec = audioContext.currentTime + 0.02
+	syncPlaybackVisuals(0)
+	source.start(playbackStartedAtSec)
+	emitAudioDebug('canvas', 'web audio source started', { startAt: playbackStartedAtSec, ...getAudioContextDiagnostics(audioContext) })
+	playbackDebugFrameCount = 0
+	playbackAnimationFrame = requestAnimationFrame(() => runPlaybackFrame(runId))
+}
+
+async function play() {
+	emitAudioDebug('canvas', 'play clicked', {
+		alreadyPlaying: playing.value,
+		arrangementItems: songStore.arrangement.length,
+		sections: songStore.sectionLibrary.length,
+		userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined
+	})
+
+	if (playing.value || songStore.arrangement.length === 0) {
+		emitAudioDebug('canvas', 'play ignored', { playing: playing.value, arrangementItems: songStore.arrangement.length })
+		return
+	}
+
+	pause()
+	let nextPlaybackBlocks: PlaybackBlock[]
+	try {
+		nextPlaybackBlocks = createPlaybackBlocks()
+	} catch (error) {
+		emitAudioDebug('canvas', 'playback render limit hit', { message: error instanceof Error ? error.message : String(error) })
+		toast.add({
+			title: error instanceof CompositionAudioRenderLimitError ? 'La composición es demasiado larga' : 'Error al reproducir la composición',
+			description: getCompositionAudioLimitDescription(error),
+			color: 'error'
+		})
+		return
+	}
+
+	const runId = ++playbackRunId
+
+	playing.value = true
+	songStore.playing = true
+	playbackBlocks = nextPlaybackBlocks
+	playbackDurationMs = playbackBlocks.at(-1)?.endMs || 0
+	emitAudioDebug('canvas', 'playback timeline created', { blocks: playbackBlocks.length, durationMs: playbackDurationMs })
+
+	if (playbackDurationMs <= 0) {
+		emitAudioDebug('canvas', 'playback has no duration')
+		finishPlayback(true)
+		return
+	}
+
+	try {
+		await startPlaybackWithWebAudio(runId)
+	} catch (error) {
+		console.error('Error playing composition:', error)
+		emitAudioDebug('canvas', 'playback error', { message: error instanceof Error ? error.message : String(error) })
+
+		if (runId === playbackRunId) {
+			finishPlayback(true)
+			toast.add({
+				title: 'Error al reproducir la composición',
+				description: error instanceof Error ? error.message : undefined,
+				color: 'error'
+			})
+		}
+	}
+}
+
+function pause(fullPause = true) {
+	playbackRunId++
+	playing.value = false
+	songStore.playing = false
+	cancelPlaybackAnimationFrame()
+	stopPlaybackSource(fullPause)
+	activePlaybackBlockKey = ''
+	activeArrangementItemId.value = ''
 
 	if (fullPause) {
-		instrumentsSoundsList.value.forEach(instrument => clearTimeout(instrument));
-
-		instrumentsSoundsList.value = [];
-		activeArrangementItemId.value = ''
-
-		for (let index = 0; index < sectionsRefs.value.length; index++) {
-			sectionsRefs.value[index].pause();
+		for (const sectionRef of sectionsRefs.value) {
+			sectionRef.pause()
 		}
 	}
 }
@@ -1769,6 +2193,12 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
 	event.returnValue = ''
 }
 
+watch(() => songStore.repeat, (repeat) => {
+	if (playbackSource) {
+		playbackSource.loop = repeat
+	}
+})
+
 let saveSong = async (notify = true, forceAskClone = false) => {
 	const hasCurrentPartiture = typeof currentPartitureId.value === 'string'
 	let shouldCreateCopy = !hasCurrentPartiture
@@ -1841,6 +2271,7 @@ onBeforeRouteUpdate(async (to) => {
 		return false
 	}
 
+	pause()
 	await initializeCanvasRoute(to)
 })
 
@@ -1849,9 +2280,21 @@ onBeforeRouteLeave(async () => {
 	if (!confirmed) {
 		return false
 	}
+
+	pause()
 })
 
 onMounted(async () => {
+	audioDebugEnabled.value = isAudioDebugEnabled()
+	if (audioDebugEnabled.value) {
+		stopAudioDebugListener = onAudioDebug(recordAudioDebugEntry)
+		emitAudioDebug('canvas', 'audio debug enabled', {
+			userAgent: navigator.userAgent,
+			platform: navigator.platform,
+			maxTouchPoints: navigator.maxTouchPoints
+		})
+	}
+
 	updateResponsiveMode()
 	window.addEventListener('resize', updateResponsiveMode)
 	window.addEventListener('orientationchange', updateResponsiveMode)
@@ -1875,6 +2318,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+	pause()
+	stopAudioDebugListener?.()
+	stopAudioDebugListener = null
+
 	if (typeof window === 'undefined') {
 		return
 	}

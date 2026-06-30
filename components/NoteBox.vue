@@ -87,12 +87,26 @@ let getIconName = (index: number, note: number) => {
 }
 
 let actualNotePlaying = ref<boolean | null | number>(null)
+let colorTimeout: ReturnType<typeof setTimeout> | null = null
+
+function clearColorTimeout() {
+	if (colorTimeout) {
+		clearTimeout(colorTimeout)
+		colorTimeout = null
+	}
+}
+
+function setPlayingState(note: boolean | null | number = null) {
+	clearColorTimeout()
+	actualNotePlaying.value = note
+}
 
 let changeColor = (lightTime: number, note?: number) => {
-	actualNotePlaying.value = note ?? true;
+	setPlayingState(note ?? true);
 
-	setTimeout(() => {
+	colorTimeout = setTimeout(() => {
 		actualNotePlaying.value = null;
+		colorTimeout = null;
 	}, lightTime);
 
 }
@@ -169,6 +183,7 @@ let handleTouchMove = () => {
 }
 
 onBeforeUnmount(() => {
+	clearColorTimeout()
 	clearLongPressTimeout()
 })
 
@@ -185,7 +200,8 @@ let changeNoteIndex = (index: number) => {
 }
 
 defineExpose({
-	changeColor
+	changeColor,
+	setPlayingState
 })
 </script>
 

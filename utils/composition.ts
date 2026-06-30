@@ -1,15 +1,17 @@
 import type { ArrangementItem, Section } from '@/stores/songStore'
 
+export const MAX_ARRANGEMENT_ITEM_REPEATS = 1000
+
 function cloneSection(section: Section): Section {
 	return JSON.parse(JSON.stringify(section)) as Section
 }
 
-function normalizeRepeats(repeats: number | undefined): number {
+export function normalizeArrangementItemRepeats(repeats: number | undefined): number {
 	if (!Number.isFinite(repeats)) {
 		return 1
 	}
 
-	return Math.max(1, Math.floor(repeats as number))
+	return Math.min(MAX_ARRANGEMENT_ITEM_REPEATS, Math.max(1, Math.floor(repeats as number)))
 }
 
 function tryParseArray<T>(value: unknown): T[] | undefined {
@@ -47,7 +49,7 @@ function sanitizeArrangement(arrangement: ArrangementItem[], sectionIds: Set<str
 		.map((item, index) => ({
 			id: String(item.id || `arr-${index}`),
 			sectionId: String(item.sectionId || ''),
-			repeats: normalizeRepeats(Number(item.repeats))
+			repeats: normalizeArrangementItemRepeats(Number(item.repeats))
 		}))
 		.filter((item) => item.sectionId.length > 0 && sectionIds.has(item.sectionId))
 }
@@ -70,7 +72,7 @@ export function buildLegacySongFromComposition(sectionLibrary: Section[], arrang
 			continue
 		}
 
-		const repeats = normalizeRepeats(item.repeats)
+		const repeats = normalizeArrangementItemRepeats(item.repeats)
 		for (let repeatIndex = 0; repeatIndex < repeats; repeatIndex++) {
 			const instance = cloneSection(section)
 			instance.id = `${item.id}:${repeatIndex}`
@@ -136,13 +138,14 @@ export function buildCompositionFromLegacySong(songValue: unknown): {
 			arrangementCounter.set(baseArrangementId, seen)
 			const arrangementId = seen === 1 ? baseArrangementId : `${baseArrangementId}-${seen}`
 			const sectionId = `section-${arrangementId}`
+			const arrangementRepeats = normalizeArrangementItemRepeats(repeats)
 
 			section.id = sectionId
 			sectionLibrary.push(section)
 			arrangement.push({
 				id: arrangementId,
 				sectionId,
-				repeats
+				repeats: arrangementRepeats
 			})
 			index += repeats - 1
 

@@ -136,11 +136,17 @@ import { type Beat, type Section } from '../stores/songStore';
 import InstrumentRow from './InstrumentRow.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, type PropType, ref, watch } from 'vue';
 import { useTemplateRefsList } from '@vueuse/core'
-import NoteBoxVue from './NoteBox.vue';
-import { Howl } from 'howler';
 import { generateNewLine } from '../utils/lines'
 import { dragAndDrop } from '@formkit/drag-and-drop/vue';
 import { createId } from '@/utils/id';
+import { buildCompositionAudio } from '@/utils/compositionAudio';
+import {
+	configurePlaybackAudioSession,
+	getAudioContextDiagnostics,
+	getSharedAudioContext,
+	unlockAudioContext
+} from '@/utils/browserAudio';
+import { emitAudioDebug } from '@/utils/audioDebug';
 
 let songStore = useSongStore()
 let playing = ref(false)
@@ -166,6 +172,22 @@ const sectionControlsStyle = computed(() => {
 let sectionControlsScrollTarget: HTMLElement | null = null
 let sectionControlsRafId = 0
 const sectionControlsRef = ref<HTMLElement | null>(null)
+type SectionPlaybackEvent = {
+	startMs: number
+	endMs: number
+	noteIndex: number
+	subNote?: number
+}
+const activePlaybackKeys = new Map<number, string>()
+let sectionAudioContext: AudioContext | null = null
+let sectionPlaybackSource: AudioBufferSourceNode | null = null
+let sectionPlaybackStartedAtSec = 0
+let sectionPlaybackDurationMs = 0
+let sectionPlaybackAnimationFrame = 0
+let sectionPlaybackRunId = 0
+let sectionAudioBufferCacheKey = ''
+let sectionAudioBufferCache: AudioBuffer | null = null
+let sectionDebugFrameCount = 0
 const beatMenuItems = computed(() =>
 	songStore.beats.map((beat) => ({
 		label: beat.name,
@@ -206,126 +228,344 @@ let getMaxNote = () => {
 	return maxNote;
 }
 
-
-let play = (internalPlay = true) => {
-	playing.value = true;
-	songStore.playing = true;
-	// this.$emit("playing");
-
-	for (let indexInstrument = 0; indexInstrument < props.section.instruments.length; indexInstrument++) {
-		let instrument = props.section.instruments[indexInstrument];
-		const instrumentRow = instrumentsRefs.value[indexInstrument]
-		let howls = songStore.getPossibleNotes(instrument.type);
+const playbackEventsByInstrument = computed<SectionPlaybackEvent[][]>(() => {
+	return props.section.instruments.map((instrument) => {
+		const events: SectionPlaybackEvent[] = []
 		let accTime = 0
 		let noteInInstrument = 0
-		const shouldFollowScroll = props.horizontalView && indexInstrument === 0
 
-		if (shouldFollowScroll && instrumentRow && typeof instrumentRow.scrollToNote === 'function') {
-			instrumentRow.scrollToNote(0, props.syncNotesScroll, true)
-		}
+		for (const noteLine of instrument.noteLines) {
+			for (const group of noteLine) {
+				const timeOfGroup = getTimeOfNote(group.length)
 
-		for (let indexLine = 0; indexLine < instrument.noteLines.length; indexLine++) {
-			let noteInLine = 0
-			for (let indexGroup = 0; indexGroup < instrument.noteLines[indexLine].length; indexGroup++) {
-				let timeOfgroup = getTimeOfNote(instrument.noteLines[indexLine][indexGroup].length)
-				for (let indexNote = 0; indexNote < instrument.noteLines[indexLine][indexGroup].length; indexNote++) {
-					const note = instrument.noteLines[indexLine][indexGroup][indexNote]
-
-					if (!instrumentRow) {
-						continue
-					}
-
-					let boxElement = instrumentRow.notesRefs[noteInInstrument];
-
-
-					// Nota con subidivisiones
+				for (const note of group) {
 					if (Array.isArray(note)) {
-						let noteLong = timeOfgroup / note.length
+						const noteLong = timeOfGroup / note.length
 
 						for (let indexSubNote = 0; indexSubNote < note.length; indexSubNote++) {
-
-							let sound = howls[note[indexSubNote]].howls;
-
-							playNote(accTime, sound, instrument.vol, boxElement, noteLong, indexSubNote, instrumentRow, noteInInstrument, shouldFollowScroll && indexSubNote === 0);
+							events.push({
+								startMs: accTime,
+								endMs: accTime + noteLong,
+								noteIndex: noteInInstrument,
+								subNote: indexSubNote
+							})
 							accTime += noteLong
-
 						}
-
-					} else { // Nota sin subdivision
-
-						let sound = howls[note].howls;
-
-						playNote(accTime, sound, instrument.vol, boxElement, timeOfgroup, undefined, instrumentRow, noteInInstrument, shouldFollowScroll);
-						accTime += timeOfgroup
+					} else {
+						events.push({
+							startMs: accTime,
+							endMs: accTime + timeOfGroup,
+							noteIndex: noteInInstrument
+						})
+						accTime += timeOfGroup
 					}
 
-					noteInLine++
 					noteInInstrument++
 				}
-
 			}
+		}
 
+		return events
+	})
+})
 
+function findPlaybackEvent(events: SectionPlaybackEvent[], offsetMs: number) {
+	if (events.length === 0 || offsetMs < 0) {
+		return null
+	}
+
+	let low = 0
+	let high = events.length - 1
+	let candidate: SectionPlaybackEvent | null = null
+
+	while (low <= high) {
+		const middle = Math.floor((low + high) / 2)
+		const event = events[middle]
+
+		if (event.startMs <= offsetMs) {
+			candidate = event
+			low = middle + 1
+		} else {
+			high = middle - 1
 		}
 	}
-	if (internalPlay && songStore.repeat) {
-		instrumentsSoundsList.value.push(
-			setTimeout(() => {
-				play();
-			}, getTimeOfNote() * getMaxNote())
-		);
-	} else {
-		instrumentsSoundsList.value.push(
-			setTimeout(() => {
-				instrumentsSoundsList.value = [];
-				playing.value = false;
-				songStore.playing = false;
 
-				// this.$emit('pauseRepeat');
+	return candidate && candidate.endMs > offsetMs ? candidate : null
+}
 
-			}, getTimeOfNote() * getMaxNote() - 10)
-		);
+function getPlaybackKey(event: SectionPlaybackEvent) {
+	return `${event.noteIndex}:${event.subNote ?? 'main'}`
+}
+
+function clearInstrumentPlaybackHighlight(instrumentIndex: number) {
+	const previousKey = activePlaybackKeys.get(instrumentIndex)
+	if (!previousKey) {
+		return
+	}
+
+	const [noteIndex] = previousKey.split(':')
+	const instrumentRow = instrumentsRefs.value[instrumentIndex]
+	instrumentRow?.notesRefs[Number(noteIndex)]?.setPlayingState(null)
+	activePlaybackKeys.delete(instrumentIndex)
+}
+
+function setInstrumentPlaybackEvent(instrumentIndex: number, event: SectionPlaybackEvent | null) {
+	const nextKey = event ? getPlaybackKey(event) : ''
+	const previousKey = activePlaybackKeys.get(instrumentIndex) || ''
+
+	if (previousKey === nextKey) {
+		return false
+	}
+
+	clearInstrumentPlaybackHighlight(instrumentIndex)
+
+	if (event) {
+		const instrumentRow = instrumentsRefs.value[instrumentIndex]
+		instrumentRow?.notesRefs[event.noteIndex]?.setPlayingState(event.subNote ?? true)
+		activePlaybackKeys.set(instrumentIndex, nextKey)
+	}
+
+	return true
+}
+
+function syncPlaybackTime(offsetMs: number, followScroll = false) {
+	const eventsByInstrument = playbackEventsByInstrument.value
+
+	for (let indexInstrument = 0; indexInstrument < eventsByInstrument.length; indexInstrument++) {
+		const event = findPlaybackEvent(eventsByInstrument[indexInstrument], offsetMs)
+		const changed = setInstrumentPlaybackEvent(indexInstrument, event)
+		const instrumentRow = instrumentsRefs.value[indexInstrument]
+
+		if (changed && followScroll && indexInstrument === 0 && event && instrumentRow && typeof instrumentRow.scrollToNote === 'function') {
+			instrumentRow.scrollToNote(event.noteIndex, props.syncNotesScroll)
+		}
 	}
 }
 
-let playNote = (
-	time: number,
-	sound: Howl | undefined,
-	volume: number,
-	element: InstanceType<typeof NoteBoxVue>,
-	lightTime: number,
-	subNote: number | undefined = undefined,
-	instrumentRow?: InstanceType<typeof InstrumentRow>,
-	noteIndex?: number,
-	followScroll = false
-) => {
-	instrumentsSoundsList.value.push(setTimeout(() => {
-		if (sound) {
-			sound.volume(volume);
-			sound.play();
-		}
+function clearPlaybackHighlights() {
+	for (const instrumentIndex of Array.from(activePlaybackKeys.keys())) {
+		clearInstrumentPlaybackHighlight(instrumentIndex)
+	}
 
-		element.changeColor(lightTime, subNote);
-
-		if (followScroll && typeof noteIndex === 'number' && instrumentRow && typeof instrumentRow.scrollToNote === 'function') {
-			instrumentRow.scrollToNote(noteIndex, props.syncNotesScroll)
-		}
-	}, time));
+	activePlaybackKeys.clear()
 }
+
+
+function getSectionPlaybackCacheKey() {
+	return JSON.stringify({
+		bpm: songStore.bpm,
+		section: props.section
+	})
+}
+
+async function getSectionAudioBuffer(decodeAudioContext?: AudioContext) {
+	const cacheKey = getSectionPlaybackCacheKey()
+	if (sectionAudioBufferCache && sectionAudioBufferCacheKey === cacheKey) {
+		emitAudioDebug('section', 'audio buffer cache hit', {
+			sectionId: props.section.id,
+			duration: sectionAudioBufferCache.duration,
+			length: sectionAudioBufferCache.length,
+			sampleRate: sectionAudioBufferCache.sampleRate
+		})
+		return sectionAudioBufferCache
+	}
+
+	const startTime = performance.now()
+	emitAudioDebug('section', 'building audio buffer', {
+		sectionId: props.section.id,
+		instruments: props.section.instruments.length,
+		bpm: songStore.bpm,
+		sharedDecodeContext: Boolean(decodeAudioContext)
+	})
+	const audioBuffer = await buildCompositionAudio(
+		[{ id: props.section.id, sectionId: props.section.id, repeats: 1 }],
+		[props.section],
+		songStore.bpm,
+		songStore,
+		{ decodeAudioContext }
+	)
+	emitAudioDebug('section', 'audio buffer built', {
+		sectionId: props.section.id,
+		duration: audioBuffer.duration,
+		length: audioBuffer.length,
+		sampleRate: audioBuffer.sampleRate,
+		elapsedMs: Math.round(performance.now() - startTime)
+	})
+	sectionAudioBufferCache = audioBuffer
+	sectionAudioBufferCacheKey = cacheKey
+	return audioBuffer
+}
+
+function ensureSectionAudioContext() {
+	if (sectionAudioContext) {
+		return sectionAudioContext
+	}
+
+	sectionAudioContext = getSharedAudioContext()
+	return sectionAudioContext
+}
+
+function stopSectionPlaybackSource(stopAudio = true) {
+	if (!sectionPlaybackSource) {
+		return
+	}
+
+	const source = sectionPlaybackSource
+	sectionPlaybackSource = null
+	source.onended = null
+
+	if (stopAudio) {
+		try {
+			source.stop()
+		} catch {
+		}
+	}
+
+	try {
+		source.disconnect()
+	} catch {
+	}
+}
+
+function cancelSectionPlaybackAnimationFrame() {
+	if (!sectionPlaybackAnimationFrame || typeof window === 'undefined') {
+		return
+	}
+
+	cancelAnimationFrame(sectionPlaybackAnimationFrame)
+	sectionPlaybackAnimationFrame = 0
+}
+
+function finishSectionPlayback(stopAudio = false) {
+	cancelSectionPlaybackAnimationFrame()
+	stopSectionPlaybackSource(stopAudio)
+	playing.value = false
+	songStore.playing = false
+	clearPlaybackHighlights()
+}
+
+function runSectionPlaybackFrame(runId: number) {
+	if (!playing.value || runId !== sectionPlaybackRunId || sectionPlaybackDurationMs <= 0) {
+		return
+	}
+
+	const elapsedMs = sectionAudioContext ? Math.max(0, (sectionAudioContext.currentTime - sectionPlaybackStartedAtSec) * 1000) : 0
+
+	if (!songStore.repeat && elapsedMs >= sectionPlaybackDurationMs) {
+		syncPlaybackTime(sectionPlaybackDurationMs - 0.001, props.horizontalView)
+		finishSectionPlayback(true)
+		return
+	}
+
+	const playheadMs = songStore.repeat ? elapsedMs % sectionPlaybackDurationMs : Math.min(elapsedMs, sectionPlaybackDurationMs)
+	if (sectionDebugFrameCount < 5) {
+		sectionDebugFrameCount++
+		emitAudioDebug('section', 'playback frame', {
+			sectionId: props.section.id,
+			frame: sectionDebugFrameCount,
+			elapsedMs: Math.round(elapsedMs),
+			playheadMs: Math.round(playheadMs),
+			audioContextTime: sectionAudioContext?.currentTime
+		})
+	}
+	syncPlaybackTime(playheadMs, props.horizontalView)
+	sectionPlaybackAnimationFrame = requestAnimationFrame(() => runSectionPlaybackFrame(runId))
+}
+
+async function startSectionPlaybackWithWebAudio(runId: number) {
+	emitAudioDebug('section', 'web audio playback start', { sectionId: props.section.id })
+	emitAudioDebug('section', 'audio session playback request', { sectionId: props.section.id, ...configurePlaybackAudioSession() })
+	const audioContext = ensureSectionAudioContext()
+	if (!audioContext) {
+		throw new Error('AudioContext is not available')
+	}
+
+	audioContext.onstatechange = () => emitAudioDebug('section', 'web audio state changed', { sectionId: props.section.id, ...getAudioContextDiagnostics(audioContext) })
+	emitAudioDebug('section', 'web audio unlock begin', { sectionId: props.section.id, ...getAudioContextDiagnostics(audioContext) })
+	const unlockResult = await unlockAudioContext(audioContext)
+	emitAudioDebug('section', 'web audio unlock result', { sectionId: props.section.id, ...unlockResult })
+	if (audioContext.state !== 'running') {
+		throw new Error(`AudioContext did not start: ${audioContext.state}`)
+	}
+	const audioBuffer = await getSectionAudioBuffer(audioContext)
+
+	if (runId !== sectionPlaybackRunId || !playing.value) {
+		emitAudioDebug('section', 'web audio start aborted after buffer', { sectionId: props.section.id, runId, sectionPlaybackRunId, playing: playing.value })
+		return
+	}
+
+	const source = audioContext.createBufferSource()
+	source.buffer = audioBuffer
+	source.loop = songStore.repeat
+	source.connect(audioContext.destination)
+	source.onended = () => {
+		if (!songStore.repeat && runId === sectionPlaybackRunId) {
+			finishSectionPlayback(false)
+		}
+	}
+
+	sectionPlaybackSource = source
+	sectionPlaybackStartedAtSec = audioContext.currentTime + 0.02
+	syncPlaybackTime(0, props.horizontalView)
+	source.start(sectionPlaybackStartedAtSec)
+	emitAudioDebug('section', 'web audio source started', { sectionId: props.section.id, startAt: sectionPlaybackStartedAtSec, ...getAudioContextDiagnostics(audioContext) })
+	sectionDebugFrameCount = 0
+	sectionPlaybackAnimationFrame = requestAnimationFrame(() => runSectionPlaybackFrame(runId))
+}
+
+let play = async () => {
+	emitAudioDebug('section', 'play clicked', {
+		sectionId: props.section.id,
+		alreadyPlaying: playing.value,
+		instruments: props.section.instruments.length,
+		userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined
+	})
+
+	if (playing.value) {
+		emitAudioDebug('section', 'play ignored', { sectionId: props.section.id, playing: playing.value })
+		return
+	}
+
+	pause()
+	const runId = ++sectionPlaybackRunId
+
+	playing.value = true
+	songStore.playing = true
+	sectionPlaybackDurationMs = getPlayingLength()
+	emitAudioDebug('section', 'playback timeline created', { sectionId: props.section.id, durationMs: sectionPlaybackDurationMs })
+
+	if (sectionPlaybackDurationMs <= 0) {
+		emitAudioDebug('section', 'playback has no duration', { sectionId: props.section.id })
+		finishSectionPlayback(true)
+		return
+	}
+
+	try {
+		await startSectionPlaybackWithWebAudio(runId)
+	} catch (error) {
+		console.error('Error playing section:', error)
+		emitAudioDebug('section', 'playback error', { sectionId: props.section.id, message: error instanceof Error ? error.message : String(error) })
+
+		if (runId === sectionPlaybackRunId) {
+			finishSectionPlayback(true)
+			toast.add({
+				title: 'Error al reproducir la sección',
+				description: error instanceof Error ? error.message : undefined,
+				color: 'error'
+			})
+		}
+	}
+}
+
 let pause = () => {
-	instrumentsSoundsList.value.forEach(instrument => clearTimeout(instrument));
-
-	instrumentsSoundsList.value = [];
-	playing.value = false;
-	songStore.playing = false;
-
-	// this.$emit('pause');
-
+	sectionPlaybackRunId++
+	playing.value = false
+	songStore.playing = false
+	cancelSectionPlaybackAnimationFrame()
+	stopSectionPlaybackSource(true)
+	clearPlaybackHighlights()
 }
 
-
-
-let instrumentsSoundsList = ref<ReturnType<typeof setTimeout>[]>([])
 let addInstrument = () => {
 	showSelectInstrumentModal.value = true
 }
@@ -518,7 +758,15 @@ let parentRef = ref<HTMLElement | undefined>(undefined)
 
 watch(() => [props.horizontalView, props.syncNotesScroll], bindSectionControlsScroll, { immediate: true })
 
+watch(() => songStore.repeat, (repeat) => {
+	if (sectionPlaybackSource) {
+		sectionPlaybackSource.loop = repeat
+	}
+})
+
 onBeforeUnmount(() => {
+	pause()
+	clearPlaybackHighlights()
 	unbindSectionControlsScroll()
 	if (sectionControlsRafId) {
 		cancelAnimationFrame(sectionControlsRafId)
@@ -553,6 +801,8 @@ defineExpose({
 	getPlayingLength,
 	play,
 	pause,
+	syncPlaybackTime,
+	clearPlaybackHighlights,
 	idSection: () => props.section.id
 })
 </script>
