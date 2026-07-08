@@ -524,7 +524,7 @@
 									<div
 										v-for="(section, index) in songStore.sectionLibrary"
 										:key="section.id"
-										class="flex items-center gap-2 rounded-md border p-2 transition-colors cursor-pointer"
+										class="flex min-w-0 items-start gap-2 rounded-md border p-2 transition-colors cursor-pointer"
 										:class="selectedSectionId === section.id ? 'border-primary bg-primary-50' : 'border-default bg-white hover:bg-slate-50'"
 										@click="selectSectionFromLibrary(section.id)"
 									>
@@ -540,8 +540,8 @@
 												/>
 											</span>
 										</UTooltip>
-										<div class="flex min-w-0 flex-1 items-center gap-2">
-											<p class="truncate text-sm font-medium">{{ section.name }}</p>
+										<div class="flex min-w-0 flex-1 items-start gap-2 overflow-hidden">
+											<p class="min-w-0 flex-1 break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">{{ section.name }}</p>
 											<UBadge
 												color="neutral"
 												variant="soft"
@@ -591,6 +591,15 @@
 										:items="composeSectionOptions"
 										value-key="value"
 										label-key="label"
+										class="min-w-0"
+										:ui="{
+											base: 'h-auto min-h-8 min-w-0 items-start text-left',
+											value: '!whitespace-normal !overflow-visible !text-clip break-words [overflow-wrap:anywhere] leading-snug text-left',
+											content: 'max-w-[calc(100vw-2rem)]',
+											item: 'h-auto items-start',
+											itemWrapper: 'min-w-0',
+											itemLabel: '!whitespace-normal !overflow-visible !text-clip break-words [overflow-wrap:anywhere] leading-snug'
+										}"
 										placeholder="Selecciona una sección"
 										searchable
 										:disabled="songStore.sectionLibrary.length === 0"
@@ -623,68 +632,76 @@
 										Crea secciones en la biblioteca para poder componer.
 									</p>
 								</div>
+								<div
+									ref="compositionRef"
+									class="grid gap-2"
+								>
 									<div
-										ref="compositionRef"
-										class="grid gap-2"
+										v-for="(item, index) in songStore.arrangement"
+										:key="item.id"
+										class="flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-3 py-2"
+										:class="item.id === activeArrangementItemId ? 'border-primary bg-primary-50' : item.id === selectedArrangementItemId ? 'border-slate-400 bg-slate-50' : 'border-default bg-white'"
+										:data-arrangement-id="item.id"
+										@click="selectArrangementItem(item.id)"
 									>
-										<div
-											v-for="(item, index) in songStore.arrangement"
-											:key="item.id"
-											class="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2"
-											:class="item.id === activeArrangementItemId ? 'border-primary bg-primary-50' : item.id === selectedArrangementItemId ? 'border-slate-400 bg-slate-50' : 'border-default bg-white'"
-											:data-arrangement-id="item.id"
-											@click="selectArrangementItem(item.id)"
-										>
-											<UTooltip text="Mover bloque">
-												<span
-													class="arrangement-handle inline-flex h-7 w-7 shrink-0 cursor-grab items-center justify-center rounded border border-default text-gray-400"
-													aria-label="Mover bloque"
-													@click.stop
-												>
-													<UIcon
-														name="i-lucide-grip-vertical"
-														class="h-3.5 w-3.5"
-													/>
-												</span>
-											</UTooltip>
-											<USelectMenu
-												:model-value="item.sectionId"
-												:items="arrangementSectionOptions"
-												value-key="value"
-												label-key="label"
-												class="min-w-40"
-												searchable
+										<UTooltip text="Mover bloque">
+											<span
+												class="arrangement-handle inline-flex h-7 w-7 shrink-0 cursor-grab items-center justify-center rounded border border-default text-gray-400"
+												aria-label="Mover bloque"
 												@click.stop
-												@update:model-value="setArrangementSection(index, $event)"
-											/>
-											<UInput
-												v-model.number="item.repeats"
-												type="number"
-												min="1"
-												:max="MAX_ARRANGEMENT_ITEM_REPEATS"
-												class="w-32 shrink-0"
-												icon="i-lucide-repeat-2"
-												:ui="{ base: 'pl-9 text-center tabular-nums' }"
-												placeholder="Reps"
-												aria-label="Repeticiones del bloque"
-												@click.stop
-												@update:model-value="normalizeRepeats(index)"
-											/>
-											<UButton
-												icon="i-lucide-copy"
-												variant="ghost"
-												color="neutral"
-												@click.stop="duplicateArrangementItem(index)"
-												aria-label="Duplicar bloque"
-											/>
-											<UButton
-												icon="i-lucide-trash-2"
-												variant="ghost"
-												color="error"
-												:disabled="songStore.arrangement.length <= 1"
-												@click.stop="removeArrangementItem(index)"
-												aria-label="Borrar bloque"
-											/>
+											>
+												<UIcon
+													name="i-lucide-grip-vertical"
+													class="h-3.5 w-3.5"
+												/>
+											</span>
+										</UTooltip>
+										<USelectMenu
+											:model-value="item.sectionId"
+											:items="arrangementSectionOptions"
+											value-key="value"
+											label-key="label"
+											class="min-w-0 flex-1 basis-40"
+											:ui="{
+												base: 'h-auto min-h-8 min-w-0 items-start text-left',
+												value: '!whitespace-normal !overflow-visible !text-clip break-words [overflow-wrap:anywhere] leading-snug text-left',
+												content: 'max-w-[calc(100vw-2rem)]',
+												item: 'h-auto items-start',
+												itemWrapper: 'min-w-0',
+												itemLabel: '!whitespace-normal !overflow-visible !text-clip break-words [overflow-wrap:anywhere] leading-snug'
+											}"
+											searchable
+											@click.stop
+											@update:model-value="setArrangementSection(index, $event)"
+										/>
+										<UInput
+											v-model.number="item.repeats"
+											type="number"
+											min="1"
+											:max="MAX_ARRANGEMENT_ITEM_REPEATS"
+											class="w-32 shrink-0"
+											icon="i-lucide-repeat-2"
+											:ui="{ base: 'pl-9 text-center tabular-nums' }"
+											placeholder="Reps"
+											aria-label="Repeticiones del bloque"
+											@click.stop
+											@update:model-value="normalizeRepeats(index)"
+										/>
+										<UButton
+											icon="i-lucide-copy"
+											variant="ghost"
+											color="neutral"
+											@click.stop="duplicateArrangementItem(index)"
+											aria-label="Duplicar bloque"
+										/>
+										<UButton
+											icon="i-lucide-trash-2"
+											variant="ghost"
+											color="error"
+											:disabled="songStore.arrangement.length <= 1"
+											@click.stop="removeArrangementItem(index)"
+											aria-label="Borrar bloque"
+										/>
 									</div>
 									<p
 										v-if="songStore.arrangement.length === 0"

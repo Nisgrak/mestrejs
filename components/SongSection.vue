@@ -15,8 +15,9 @@
 				}"
 			>
 				<UInput
-					class="font-medium min-w-0 flex-1"
+					class="min-w-0 flex-1 font-medium"
 					:class="horizontalView ? 'text-base md:w-44 md:flex-none md:shrink-0' : 'text-base md:w-72 md:text-xl md:flex-none'"
+					:ui="{ base: 'min-w-0 truncate' }"
 					:model-value="section.name"
 					@update:model-value="emit('update:section', Object.assign(section, { name: $event }))"
 					aria-label="Nombre de la sección"
