@@ -36,6 +36,12 @@ export default defineNuxtConfig({
 		autoFetch: true,
 		autoRefresh: true
 	},
+	icon: {
+		// La PWA debe poder pintar iconos sin red: se empaquetan en el bundle del cliente
+		clientBundle: {
+			scan: true
+		}
+	},
 
 	imports: {
 		dirs: ['./stores'],

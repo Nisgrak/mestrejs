@@ -121,7 +121,8 @@
 						<div class="h-6 w-px bg-default" />
 
 						<!-- Save -->
-						<UTooltip :text="hasUnsavedChanges ? 'Hay cambios sin guardar' : 'Todo guardado'">
+						<CanvasSyncStatus :status="draftSyncStatus" />
+						<UTooltip :text="saveTooltip">
 							<UButton
 								size="sm"
 								class="h-9"
@@ -250,7 +251,8 @@
 							placeholder="BPM"
 							type="number"
 						/>
-						<UTooltip :text="hasUnsavedChanges ? 'Hay cambios sin guardar' : 'Todo guardado'">
+						<CanvasSyncStatus :status="draftSyncStatus" />
+						<UTooltip :text="saveTooltip">
 							<UButton
 								size="sm"
 								class="h-8 shrink-0"
@@ -332,7 +334,8 @@
 							/>
 						</UTooltip>
 						<div class="flex-1" />
-						<UTooltip :text="hasUnsavedChanges ? 'Hay cambios sin guardar' : 'Todo guardado'">
+						<CanvasSyncStatus :status="draftSyncStatus" />
+						<UTooltip :text="saveTooltip">
 							<UButton
 								size="sm"
 								class="h-8 shrink-0"
@@ -1073,10 +1076,10 @@ const partitureVisibilityOptions = [
 const showPasswordModal = ref(false)
 const passwordModalValue = ref('')
 const passwordModalError = ref('')
-const isLoadingPartiture = ref(() => {
+const isLoadingPartiture = ref((() => {
 	const r = useRoute()
 	return Boolean(r.params.id || r.query.id)
-})
+})())
 let passwordModalResolver: ((value: string | null) => void) | null = null
 const composeSectionId = ref('')
 const composeRepeats = ref(1)
@@ -1094,6 +1097,8 @@ const activeArrangementItemId = ref('')
 const currentPartitureId = ref<string | undefined>(undefined)
 let songStore = useSongStore()
 const persistedSongSnapshot = ref('')
+const loadedDateUpdated = ref<string | null>(null)
+const shareDraftHash = ref<string | null>(null)
 let shouldNotifyNewPartiture = false
 let playbackAudioContext: AudioContext | null = null
 let playbackSource: AudioBufferSourceNode | null = null
@@ -1134,6 +1139,41 @@ const PRINT_BARS_PER_LINE = 4
 
 const currentSongSnapshot = computed(() => serializeSongSnapshot())
 const hasUnsavedChanges = computed(() => persistedSongSnapshot.value !== currentSongSnapshot.value)
+
+const draftKey = computed(() => {
+	if (shareDraftHash.value) {
+		return buildDraftKey({ shareHash: shareDraftHash.value })
+	}
+
+	if (currentPartitureId.value) {
+		return buildDraftKey({ partitureId: currentPartitureId.value })
+	}
+
+	return buildDraftKey({})
+})
+
+const drafts = useOfflineDrafts({
+	snapshot: currentSongSnapshot,
+	persistedSnapshot: persistedSongSnapshot,
+	draftKey,
+	getUserId: () => songStore.user?.id ?? null,
+	getPartitureId: () => currentPartitureId.value ?? null,
+	getBaseDateUpdated: () => loadedDateUpdated.value,
+	onReconnectFlush: () => flushPendingSync()
+})
+const draftSyncStatus = drafts.status
+
+const saveTooltip = computed(() => {
+	if (!hasUnsavedChanges.value) {
+		return 'Todo guardado'
+	}
+
+	if (draftSyncStatus.value === 'draft-saved' || draftSyncStatus.value === 'offline' || draftSyncStatus.value === 'pending-sync') {
+		return 'Hay cambios sin guardar (con copia local segura en este dispositivo)'
+	}
+
+	return 'Hay cambios sin guardar'
+})
 
 const printableArrangement = computed(() => {
 	const sectionById = new Map(songStore.sectionLibrary.map((section) => [section.id, section]))
@@ -1327,6 +1367,18 @@ async function confirmDiscardUnsavedChanges() {
 		'Cambios sin guardar',
 		'Hay cambios sin guardar en la partitura actual. Si continúas, se perderán.'
 	)
+}
+
+async function persistDraftOrConfirmDiscard() {
+	if (!hasUnsavedChanges.value) {
+		return true
+	}
+
+	if (await drafts.saveDraftNow()) {
+		return true
+	}
+
+	return await confirmDiscardUnsavedChanges()
 }
 
 function normalizeRepeats(index: number) {
@@ -2135,6 +2187,8 @@ async function goToCanvasHome() {
 function resetCanvasState() {
 	accessError.value = null
 	currentPartitureId.value = undefined
+	loadedDateUpdated.value = null
+	shareDraftHash.value = null
 	canManageCurrentPartiture.value = false
 	partitureShareVisibility.value = songStore.user ? 'private' : 'public'
 	partitureSharePassword.value = ''
@@ -2174,7 +2228,7 @@ function createBlankPartiture(notify = false) {
 }
 
 async function startNewPartiture() {
-	const confirmed = await confirmDiscardUnsavedChanges()
+	const confirmed = await persistDraftOrConfirmDiscard()
 	if (!confirmed) {
 		return
 	}
@@ -2331,6 +2385,15 @@ function getHashShareParameter(canvasRoute: CanvasRouteState) {
 }
 
 async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
+	drafts.pauseAutosave()
+	try {
+		await initializeCanvasRouteInternal(canvasRoute)
+	} finally {
+		drafts.resumeAutosave()
+	}
+}
+
+async function initializeCanvasRouteInternal(canvasRoute: CanvasRouteState) {
 	if (songStore.sectionLibrary.length === 0 && songStore.sections.length > 0) {
 		songStore.initializeCompositionFromLegacy()
 		syncLegacySongSnapshot()
@@ -2352,6 +2415,8 @@ async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 	if (typeof possibleShare === 'string') {
 		accessError.value = null
 		canManageCurrentPartiture.value = false
+		shareDraftHash.value = hashShareParam(possibleShare)
+		loadedDateUpdated.value = null
 		let oldFormat = JSON.parse(atob(possibleShare))
 
 		let version = typeof oldFormat.version === 'number' ? oldFormat.version : (oldFormat.beat ? 1 : 2)
@@ -2369,6 +2434,7 @@ async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 		songStore.name = newFormat.name
 	} else if (typeof canvasRoute.query.id === 'string' || typeof canvasRoute.params.id === "string" && canvasRoute.params.id) {
 		accessError.value = null
+		shareDraftHash.value = null
 		isLoadingPartiture.value = true
 		let partiture = ""
 
@@ -2381,6 +2447,7 @@ async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 		try {
 			const metadata = await loadPartitureWithPasswordFlow(partiture)
 			currentPartitureId.value = partiture
+			loadedDateUpdated.value = metadata.dateUpdated
 			canManageCurrentPartiture.value = metadata.canManage
 			if (metadata.visibility === 'private' || metadata.visibility === 'password') {
 				partitureShareVisibility.value = metadata.visibility
@@ -2424,11 +2491,55 @@ async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 	} else {
 		createBlankPartiture(shouldNotifyNewPartiture)
 		shouldNotifyNewPartiture = false
+		await maybeOfferDraftRecovery()
 		return
 	}
 
 	initializeSelectionState()
 	markCurrentSongAsPersisted()
+	await maybeOfferDraftRecovery()
+}
+
+async function maybeOfferDraftRecovery() {
+	const draft = await drafts.readDraft(draftKey.value)
+	if (!draft) {
+		return
+	}
+
+	if (draft.snapshot === persistedSongSnapshot.value) {
+		await drafts.discardDraft(draftKey.value)
+		return
+	}
+
+	const serverChangedSinceDraft = Boolean(
+		draft.baseDateUpdated && loadedDateUpdated.value && draft.baseDateUpdated !== loadedDateUpdated.value
+	)
+	const recover = await requestConfirmation(
+		'Cambios sin guardar',
+		serverChangedSinceDraft
+			? 'Tienes cambios sin guardar de una sesión anterior en este dispositivo, pero la partitura también cambió en el servidor. Si los recuperas y guardas, sobrescribirás la versión del servidor. ¿Quieres recuperarlos?'
+			: 'Tienes cambios sin guardar de una sesión anterior en este dispositivo. ¿Quieres recuperarlos?'
+	)
+
+	if (!recover) {
+		await drafts.discardDraft(draftKey.value)
+		return
+	}
+
+	const parsed = parseDraftSnapshot(draft.snapshot)
+	if (!parsed) {
+		await drafts.discardDraft(draftKey.value)
+		return
+	}
+
+	songStore.applyComposition(parsed.sectionLibrary, parsed.arrangement)
+	songStore.name = parsed.name
+	songStore.bpm = parsed.bpm
+	initializeSelectionState()
+
+	if (draft.pendingSync && songStore.user && drafts.isOnline.value) {
+		await flushPendingSync()
+	}
 }
 
 async function loadPartitureWithPasswordFlow(partitureId: string) {
@@ -2459,16 +2570,14 @@ async function loadPartitureWithPasswordFlow(partitureId: string) {
 	}
 }
 
-function isForbiddenError(error: unknown): boolean {
-	const code = (error as any)?.cause?.data?.errors?.[0]?.extensions?.code
-	const status = (error as any)?.statusCode || (error as any)?.cause?.statusCode
-	const message = String((error as any)?.message || '')
-
-	return code === 'FORBIDDEN' || status === 403 || message.includes('FORBIDDEN')
-}
-
 function handleBeforeUnload(event: BeforeUnloadEvent) {
 	if (!hasUnsavedChanges.value) {
+		return
+	}
+
+	void drafts.saveDraftNow()
+
+	if (drafts.isAvailable.value && !drafts.isDraftWritePending.value) {
 		return
 	}
 
@@ -2482,7 +2591,56 @@ watch(() => songStore.repeat, (repeat) => {
 	}
 })
 
+let isSyncingSong = false
+
+async function keepChangesAsOfflineDraft() {
+	if (songStore.user) {
+		await drafts.markPendingSync()
+		toast.add({
+			title: 'Sin conexión',
+			description: 'Cambios guardados en este dispositivo. Se enviarán automáticamente al recuperar la conexión.',
+			color: 'warning'
+		})
+	} else {
+		await drafts.saveDraftNow()
+		toast.add({
+			title: 'Sin conexión',
+			description: 'Borrador guardado en este dispositivo. Vuelve a pulsar Guardar cuando tengas conexión.',
+			color: 'warning'
+		})
+	}
+}
+
+async function persistAsNewPartiture(): Promise<boolean> {
+	const createdPartiture = await createPartiture()
+
+	if (!createdPartiture) {
+		return false
+	}
+
+	markCurrentSongAsPersisted()
+	await drafts.clearCurrentDraft()
+	shareDraftHash.value = null
+	currentPartitureId.value = createdPartiture
+	canManageCurrentPartiture.value = Boolean(songStore.user)
+	partitureShareVisibility.value = songStore.user ? 'private' : 'public'
+	loadedDateUpdated.value = await fetchPartitureDateUpdated(createdPartiture).catch(() => null)
+
+	await navigateTo({
+		name: 'Partiture',
+		params: {
+			id: createdPartiture
+		}
+	})
+
+	return true
+}
+
 let saveSong = async (notify = true, forceAskClone = false) => {
+	if (isSyncingSong) {
+		return
+	}
+
 	const hasCurrentPartiture = typeof currentPartitureId.value === 'string'
 	let shouldCreateCopy = !hasCurrentPartiture
 
@@ -2495,31 +2653,54 @@ let saveSong = async (notify = true, forceAskClone = false) => {
 	}
 
 	if (!shouldCreateCopy && typeof currentPartitureId.value === 'string') {
+		const partitureId = currentPartitureId.value
+		let retryAsClone = false
+
+		isSyncingSong = true
 		try {
-			await updatePartiture(currentPartitureId.value)
+			await updatePartiture(partitureId)
 			markCurrentSongAsPersisted()
+			await drafts.clearCurrentDraft()
+			loadedDateUpdated.value = await fetchPartitureDateUpdated(partitureId).catch(() => loadedDateUpdated.value)
 		} catch (error) {
-			if (isForbiddenError(error)) {
-				return await saveSong(notify, true)
+			if (isNetworkError(error)) {
+				await keepChangesAsOfflineDraft()
+				return
 			}
 
+			if (isForbiddenError(error)) {
+				retryAsClone = true
+			} else {
+				console.error(error)
+				toast.add({ title: 'No se pudo guardar', description: 'Inténtalo de nuevo.', color: 'error' })
+				return
+			}
+		} finally {
+			isSyncingSong = false
+		}
+
+		if (retryAsClone) {
 			return await saveSong(notify, true)
 		}
 	} else {
-		let createdPartiture = await createPartiture()
+		isSyncingSong = true
+		try {
+			const created = await persistAsNewPartiture()
+			if (!created) {
+				toast.add({ title: 'No se pudo guardar', description: 'El servidor no devolvió la partitura creada.', color: 'error' })
+				return
+			}
+		} catch (error) {
+			if (isNetworkError(error)) {
+				await keepChangesAsOfflineDraft()
+				return
+			}
 
-		if (createdPartiture) {
-			currentPartitureId.value = createdPartiture
-			canManageCurrentPartiture.value = Boolean(songStore.user)
-			partitureShareVisibility.value = songStore.user ? 'private' : 'public'
-			markCurrentSongAsPersisted()
-
-			await navigateTo({
-				name: 'Partiture',
-				params: {
-					id: createdPartiture
-				}
-			})
+			console.error(error)
+			toast.add({ title: 'No se pudo guardar', description: 'Inténtalo de nuevo.', color: 'error' })
+			return
+		} finally {
+			isSyncingSong = false
 		}
 	}
 
@@ -2527,6 +2708,71 @@ let saveSong = async (notify = true, forceAskClone = false) => {
 
 	if (notify) {
 		toast.add({ title: 'Enlace copiado al portapapeles', color: 'primary' })
+	}
+}
+
+async function flushPendingSync() {
+	if (isSyncingSong || !songStore.user || !drafts.hasPendingSync.value) {
+		return
+	}
+
+	isSyncingSong = true
+	try {
+		const partitureId = currentPartitureId.value
+
+		if (typeof partitureId === 'string') {
+			// Best-effort: si la lectura directa no está permitida, se sincroniza sin chequeo de conflicto
+			const serverDateUpdated = await fetchPartitureDateUpdated(partitureId).catch((error) => {
+				if (isNetworkError(error)) {
+					throw error
+				}
+
+				return null
+			})
+
+			if (loadedDateUpdated.value && serverDateUpdated && serverDateUpdated !== loadedDateUpdated.value) {
+				const overwrite = await requestConfirmation(
+					'Conflicto de versiones',
+					'La partitura cambió en el servidor mientras estabas sin conexión. Si continúas, la sobrescribirás con tu versión local. ¿Quieres continuar?'
+				)
+				if (!overwrite) {
+					return
+				}
+			}
+
+			await updatePartiture(partitureId)
+			markCurrentSongAsPersisted()
+			await drafts.clearCurrentDraft()
+			loadedDateUpdated.value = await fetchPartitureDateUpdated(partitureId).catch(() => serverDateUpdated)
+		} else {
+			const created = await persistAsNewPartiture()
+			if (!created) {
+				// El servidor pudo aceptar el alta sin devolver el id: no reintentar en bucle creando duplicados
+				await drafts.clearPendingSync()
+				toast.add({ title: 'No se pudo sincronizar', description: 'Guarda manualmente para resolverlo.', color: 'error' })
+				return
+			}
+		}
+
+		toast.add({ title: 'Cambios sincronizados', color: 'primary' })
+	} catch (error) {
+		if (isNetworkError(error)) {
+			return
+		}
+
+		if (isAuthError(error)) {
+			toast.add({
+				title: 'Sesión caducada',
+				description: 'Inicia sesión para sincronizar tus cambios; siguen guardados en este dispositivo.',
+				color: 'warning'
+			})
+			return
+		}
+
+		console.error(error)
+		toast.add({ title: 'No se pudo sincronizar', description: 'Guarda manualmente para resolverlo.', color: 'error' })
+	} finally {
+		isSyncingSong = false
 	}
 }
 
@@ -2549,8 +2795,8 @@ function resolveConfirm(value: boolean) {
 }
 
 onBeforeRouteUpdate(async (to) => {
-	const confirmed = await confirmDiscardUnsavedChanges()
-	if (!confirmed) {
+	const canLeave = await persistDraftOrConfirmDiscard()
+	if (!canLeave) {
 		return false
 	}
 
@@ -2559,8 +2805,8 @@ onBeforeRouteUpdate(async (to) => {
 })
 
 onBeforeRouteLeave(async () => {
-	const confirmed = await confirmDiscardUnsavedChanges()
-	if (!confirmed) {
+	const canLeave = await persistDraftOrConfirmDiscard()
+	if (!canLeave) {
 		return false
 	}
 
@@ -2583,6 +2829,8 @@ onMounted(async () => {
 	window.addEventListener('orientationchange', updateResponsiveMode)
 	window.addEventListener('beforeunload', handleBeforeUnload)
 
+	drafts.start()
+
 	await initializeCanvasRoute(route)
 
 	dragAndDrop({
@@ -2602,6 +2850,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
 	pause()
+	drafts.stop()
 	stopAudioDebugListener?.()
 	stopAudioDebugListener = null
 

@@ -20,6 +20,7 @@ interface DirectusPartiture {
 	user_created?: string | null
 	visibility?: Visibility
 	share_password?: string | null
+	date_updated?: string | null
 }
 
 interface DirectusPartitureResponse {
@@ -109,7 +110,7 @@ export default defineEventHandler(async (event) => {
 	try {
 		response = await directusAdminFetch<DirectusPartitureResponse>(`/items/partiture/${partitureId}`, {
 			query: {
-				fields: 'id,name,bpm,song,sectionLibrary,arrangement,version,user_created,visibility,share_password'
+				fields: 'id,name,bpm,song,sectionLibrary,arrangement,version,user_created,visibility,share_password,date_updated'
 			}
 		})
 	} catch {
@@ -133,7 +134,8 @@ export default defineEventHandler(async (event) => {
 			version: item.version,
 			visibility: item.visibility ?? null,
 			user_created: item.user_created ?? null,
-			can_manage: canManage
+			can_manage: canManage,
+			date_updated: item.date_updated ?? null
 		}
 	}
 
@@ -148,7 +150,8 @@ export default defineEventHandler(async (event) => {
 			version: item.version,
 			visibility: item.visibility ?? null,
 			user_created: item.user_created ?? null,
-			can_manage: false
+			can_manage: false,
+			date_updated: item.date_updated ?? null
 		}
 	}
 
@@ -174,7 +177,8 @@ export default defineEventHandler(async (event) => {
 			version: item.version,
 			visibility: item.visibility ?? null,
 			user_created: item.user_created ?? null,
-			can_manage: false
+			can_manage: false,
+			date_updated: item.date_updated ?? null
 		}
 	}
 

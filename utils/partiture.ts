@@ -10,12 +10,14 @@ interface PartitureReadResponse extends Partiture {
 	visibility?: Visibility
 	user_created?: string | null
 	can_manage?: boolean
+	date_updated?: string | null
 }
 
 export interface LoadedPartitureMeta {
 	visibility: Visibility
 	userCreated: string | null
 	canManage: boolean
+	dateUpdated: string | null
 }
 
 function getSongToPersist(songStore: ReturnType<typeof useSongStore>): Section[] {
@@ -131,6 +133,20 @@ export async function loadPartiture(partitureId: string, password = ''): Promise
 	return {
 		visibility: partiture.visibility ?? null,
 		userCreated: partiture.user_created ?? null,
-		canManage: Boolean(partiture.can_manage)
+		canManage: Boolean(partiture.can_manage),
+		dateUpdated: partiture.date_updated ?? null
 	}
+}
+
+export async function fetchPartitureDateUpdated(partitureId: string): Promise<string | null> {
+	const { getItemById } = useDirectusItems()
+	const partiture = await getItemById<{ date_updated: string | null }>({
+		collection: 'partiture',
+		id: partitureId,
+		params: {
+			fields: ['date_updated']
+		}
+	})
+
+	return partiture?.date_updated ?? null
 }

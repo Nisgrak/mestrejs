@@ -14,6 +14,7 @@
 		"postinstall": "nuxt prepare"
 	},
 	"devDependencies": {
+		"@iconify-json/lucide": "^1.2.116",
 		"@nuxt/devtools": "^3.2.1",
 		"@nuxt/test-utils": "^3.20.1",
 		"@nuxt/ui": "^4.4.0",
@@ -21,6 +22,7 @@
 		"@unocss/nuxt": "^66.6.0",
 		"@unocss/transformer-directives": "^66.6.0",
 		"@vite-pwa/nuxt": "^1.1.1",
+		"fake-indexeddb": "^6.2.5",
 		"nuxt": "^4.3.1",
 		"nuxt-directus": "^5.7.0",
 		"typescript": "^5.9.3",
@@ -33,6 +35,7 @@
 		"@formkit/drag-and-drop": "^0.5.3",
 		"@pinia/nuxt": "^0.11.3",
 		"@vueuse/core": "^14.2.1",
+		"idb-keyval": "^6.3.0",
 		"pinia": "^3.0.4",
 		"posthog-js": "^1.347.2",
 		"yuppee": "^1.0.0"
