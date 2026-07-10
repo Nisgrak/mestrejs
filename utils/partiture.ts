@@ -52,12 +52,6 @@ export async function createPartiture() {
 		version: LAST_VERSION
 	}
 
-	// if (songStore.user === undefined) {
-	// 	const fingerprintLibImport = await import('@fingerprintjs/fingerprintjs')
-	// 	const fingerprintLib = await fingerprintLibImport.load();
-	// 	newPartiturePartial.fingerprint = (await fingerprintLib.get()).visitorId
-	// }
-
 	const newPartiture = await createItems<Partiture>({ collection: 'partiture', items: [newPartiturePartial] })
 
 	if (typeof newPartiture[0] === 'string') {
@@ -87,13 +81,6 @@ export async function updatePartiture(partitureId: string) {
 		name: songStore.name,
 		version: LAST_VERSION
 	}
-
-	// if (songStore.user === undefined) {
-	// 	const fingerprintLibImport = await import('@fingerprintjs/fingerprintjs')
-	// 	const fingerprintLib = await fingerprintLibImport.load();
-	// 	updatedPartiture.fingerprint = (await fingerprintLib.get()).visitorId
-	// }
-
 
 	await updateItem({ collection: 'partiture', id: partitureId, item: updatedPartiture })
 }

@@ -1,4 +1,5 @@
 import { useOnline, watchDebounced } from '@vueuse/core'
+import { computed, ref, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import {
 	deleteDraftFromStore,
