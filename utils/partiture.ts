@@ -35,20 +35,38 @@ function getSongToPersist(songStore: ReturnType<typeof useSongStore>): Section[]
 export async function createPartiture() {
 	const songStore = useSongStore()
 
-	const { createItems } = useDirectusItems();
 	if (songStore.sectionLibrary.length === 0 && songStore.sections.length > 0) {
 		songStore.initializeCompositionFromLegacy()
 	}
 	songStore.syncLegacySectionsFromComposition()
 	const songToPersist = getSongToPersist(songStore)
 
+	// Anónimo: no tiene lectura sobre `partiture` (para no poder enumerar el catálogo), y
+	// el SDK de Directus necesita leer de vuelta el item creado. Enrutamos por el servidor.
+	if (!songStore.user) {
+		const created = await $fetch<{ id: string }>('/api/partitures', {
+			method: 'POST',
+			body: {
+				song: songToPersist,
+				sectionLibrary: songStore.sectionLibrary,
+				arrangement: songStore.arrangement,
+				bpm: songStore.bpm,
+				name: songStore.name,
+				version: LAST_VERSION
+			}
+		})
+
+		return created?.id
+	}
+
+	const { createItems } = useDirectusItems();
 	const newPartiturePartial: Partial<Partiture> & { visibility?: 'private' | 'public' } = {
 		'song': songToPersist,
 		sectionLibrary: songStore.sectionLibrary,
 		arrangement: songStore.arrangement,
 		bpm: songStore.bpm,
 		name: songStore.name,
-		visibility: songStore.user ? 'private' : 'public',
+		visibility: 'private',
 		version: LAST_VERSION
 	}
 
