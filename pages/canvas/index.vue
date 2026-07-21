@@ -989,8 +989,21 @@
 
 			<div class="print-only print-sheet">
 				<header class="print-header">
-					<h1>{{ songStore.name || 'Partitura' }}</h1>
-					<p>BPM {{ songStore.bpm }} · {{ PRINT_BARS_PER_LINE }} compases por línea</p>
+					<div class="print-header-text">
+						<h1>{{ songStore.name || 'Partitura' }}</h1>
+						<p>BPM {{ songStore.bpm }} · {{ PRINT_BARS_PER_LINE }} compases por línea</p>
+					</div>
+					<div
+						v-if="printQrDataUrl && printShareUrl"
+						class="print-share"
+					>
+						<img
+							:src="printQrDataUrl"
+							alt="Código QR con el enlace a la composición"
+							class="print-qr"
+						>
+						<p class="print-share-url">{{ printShareUrl }}</p>
+					</div>
 				</header>
 
 				<section
@@ -1037,6 +1050,7 @@
 <script lang="ts" setup>
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { renderSVG as renderQrSvg } from 'uqr';
 import { useTemplateRefsList } from '@vueuse/core';
 import type { SongSection } from '#build/components';
 import { dragAndDrop } from '@formkit/drag-and-drop/vue';
@@ -1153,6 +1167,8 @@ const displaySections = computed(() => songStore.resolvedSections)
 const compositionRef = ref<HTMLElement | undefined>(undefined)
 const sectionLibraryRef = ref<HTMLElement | undefined>(undefined)
 const PRINT_BARS_PER_LINE = 4
+const printShareUrl = ref<string | undefined>(undefined)
+const printQrDataUrl = ref<string | undefined>(undefined)
 
 const currentSongSnapshot = computed(() => serializeSongSnapshot())
 const hasUnsavedChanges = computed(() => persistedSongSnapshot.value !== currentSongSnapshot.value)
@@ -1766,11 +1782,21 @@ function formatPrintableNote(instrumentType: number, note: Note): string {
 }
 
 async function printCompositionPdf() {
-	await nextTick()
-
 	if (typeof window === 'undefined') {
 		return
 	}
+
+	if (currentPartitureId.value) {
+		const url = window.location.href
+		const svg = renderQrSvg(url, { border: 1, pixelSize: 6 })
+		printQrDataUrl.value = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+		printShareUrl.value = url
+	} else {
+		printQrDataUrl.value = undefined
+		printShareUrl.value = undefined
+	}
+
+	await nextTick()
 
 	const previousTitle = document.title
 	const printableTitle = (songStore.name || 'Partitura').trim() || 'Partitura'
@@ -2897,25 +2923,55 @@ onBeforeUnmount(() => {
 }
 
 .print-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
 	margin-bottom: 14px;
 	padding: 0 0 10px;
 	border-bottom: 3px double #111;
 }
 
-.print-header h1 {
+.print-header-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.print-header-text h1 {
 	margin: 0;
 	font-size: 24px;
 	font-weight: 700;
 }
 
-.print-header p {
+.print-header-text p {
 	margin: 6px 0 0;
 	font-size: 13px;
 }
 
+.print-share {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	flex-shrink: 0;
+	gap: 4px;
+}
+
+.print-qr {
+	width: 64px;
+	height: 64px;
+}
+
+.print-share-url {
+	margin: 0;
+	max-width: 90px;
+	font-size: 8px;
+	text-align: right;
+	word-break: break-all;
+	color: #333;
+}
+
 .print-block {
 	margin-top: 16px;
-	break-inside: avoid;
 	padding-top: 6px;
 	border-top: 1px solid #d8d8d8;
 }
@@ -2924,23 +2980,25 @@ onBeforeUnmount(() => {
 	margin: 0 0 10px;
 	font-size: 16px;
 	font-weight: 700;
+	break-after: avoid;
 }
 
 .print-instrument {
 	margin-bottom: 12px;
-	break-inside: avoid;
 }
 
 .print-instrument h3 {
 	margin: 0 0 5px;
 	font-size: 14px;
 	font-weight: 700;
+	break-after: avoid;
 }
 
 .print-line {
 	display: grid;
 	gap: 8px;
 	margin-bottom: 8px;
+	break-inside: avoid;
 }
 
 .print-group {
@@ -2971,7 +3029,7 @@ onBeforeUnmount(() => {
 @media print {
 	@page {
 		size: A4 portrait;
-		margin: 10mm;
+		margin: 0;
 	}
 
 	body {
@@ -2991,8 +3049,10 @@ onBeforeUnmount(() => {
 	}
 
 	.print-sheet {
-		padding: 8mm;
+		padding: 10mm;
 		box-sizing: border-box;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
 	}
 }
 </style>
