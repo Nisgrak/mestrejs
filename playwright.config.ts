@@ -4,7 +4,7 @@ const baseURL = 'http://127.0.0.1:3218'
 
 export default defineConfig({
 	testDir: './test/e2e',
-	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+	reporter: process.env.CI ? [['github'], ['list'], ['html', { open: 'never' }]] : 'list',
 	use: {
 		baseURL,
 		serviceWorkers: 'block',
@@ -32,7 +32,7 @@ export default defineConfig({
 	],
 	webServer: {
 		command: 'node .output/server/index.mjs',
-		env: { HOST: '127.0.0.1', PORT: '3218' },
+		env: { HOST: '127.0.0.1', PORT: '3218', NUXT_PUBLIC_DIRECTUS_URL: baseURL },
 		url: baseURL
 	}
 })

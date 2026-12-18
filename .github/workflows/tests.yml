@@ -12,17 +12,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - if: runner.os == 'Linux'
+        run: pnpm exec vue-tsc --noEmit
+      - if: runner.os == 'Linux'
+        run: node test/fixtures/directus.mjs
+      - if: runner.os == 'Linux'
         run: |
-          pnpm exec vue-tsc --noEmit
-          pnpm test:coverage
           pnpm exec playwright install --with-deps chromium firefox webkit
           sudo apt-get install -y pulseaudio poppler-utils
           pulseaudio --start --load=module-null-sink --exit-idle-time=-1
@@ -33,7 +35,7 @@ jobs:
         run: pnpm exec playwright test
       - if: runner.os == 'macOS'
         run: pnpm exec playwright test --project=webkit --project=iphone
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: informes-${{ runner.os }}

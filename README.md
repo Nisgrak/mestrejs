@@ -79,11 +79,11 @@ Check out the [deployment documentation](https://nuxt.com/docs/getting-started/d
 Con Node 24 y las dependencias instaladas con pnpm, ejecuta las pruebas de Vitest y la comprobación de tipos con estos comandos.
 
 ```bash
-pnpm test:coverage
+node test/fixtures/directus.mjs
 pnpm exec vue-tsc --noEmit
 ```
 
-El informe de Vitest se guarda en `coverage/index.html`. Mide el código TypeScript de `utils`, `stores`, `composables` y `server/utils`. Las pruebas de navegador se ejecutan por separado.
+El comando requiere Docker, arranca Directus en el puerto local 18055 con usuarios y datos temporales, ejecuta las pruebas y elimina el contenedor. Para probar una instancia configurada en el entorno se puede ejecutar `pnpm test:coverage` directamente. El informe de Vitest se guarda en `coverage/index.html`. Mide el código TypeScript de `utils`, `stores`, `composables` y `server/utils`. Las pruebas de navegador se ejecutan por separado.
 
 Para probar el editor en Chromium, Firefox y WebKit, instala Poppler para disponer de `pdftotext` (`poppler-utils` en Debian o Ubuntu, `poppler` en Homebrew). Después instala los navegadores una vez y ejecuta Playwright.
 
