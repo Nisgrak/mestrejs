@@ -2,6 +2,12 @@ import type { Instrument } from '@/stores/songStore'
 
 export type Sticking = 'D' | 'I' | 'iD' | 'dI'
 
+export type StickingBrush = Sticking | 'erase'
+
+export function withMordente(hand: Sticking, enabled: boolean): Sticking {
+	return hand.endsWith('D') ? (enabled ? 'iD' : 'D') : (enabled ? 'dI' : 'I')
+}
+
 // Coordinates stay stable when another group changes length. A single hit uses sub-index 0.
 export function hitKeys(instrument: Instrument) {
 	const keys: string[] = []

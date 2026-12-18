@@ -5,14 +5,14 @@ import { expect, test, type Page } from '@playwright/test'
 
 const id = '00000000-0000-4000-8000-000000000001'
 
-async function openScore(page: Page, rows: number[]) {
+async function openScore(page: Page, rows: number[], lastGroup: (number | number[])[] = [0, 0, 1, 2]) {
 	const song = rows.map((lines, index) => ({
 		id: String(index + 1), name: `Parte ${index + 1}`,
 		beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 4 },
 		instruments: [{
 			id: `alfaia-${index}`, type: 0, alias: 'Alfaia', lines, vol: 1,
 			noteLines: Array.from({ length: lines }, () => [
-				[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 2]
+				[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], lastGroup
 			])
 		}]
 	}))
@@ -131,6 +131,7 @@ test('guarda una copia y vuelve a abrirla en otra pestaña sin depender del borr
 	await button('Digitación').click()
 	await button('I · Izquierda').click()
 	await button('Mordente (flam)').click()
+	await page.locator('.note button').first().click()
 	await button('Listo').click()
 	const saving = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/api/partitures'))
 	await button('Guardar canción').click()
@@ -220,4 +221,49 @@ test('el PDF multipágina mantiene cada pareja de manos en su fila y dentro del 
 		}
 	}
 	expect(rows).toBe(36)
+})
+
+test('pinta varios golpes sin tocar silencios ni modificar otras subdivisiones', { tag: '@mobile' }, async ({ page, isMobile }) => {
+	const button = await openScore(page, [1], [1, 0, [1, 0, 2], 2])
+	await button('Digitación').click()
+	const hits = page.locator('.note button')
+	const marks = hits.locator('b')
+	const touch = (index: number) => isMobile ? hits.nth(index).tap() : hits.nth(index).click()
+	await button('D · Derecha').click()
+	await expect(marks).toHaveText(['·', '·', '·', '·'])
+	await touch(1)
+	await touch(3)
+	await page.locator('.note').nth(13).click()
+	await expect(marks).toHaveText(['·', 'D', '·', 'D'])
+	await button('I · Izquierda').click()
+	await touch(2)
+	await button('Mordente (flam)').click()
+	await touch(0)
+	await expect(marks).toHaveText(['dI', 'D', 'I', 'D'])
+	await button('Mordente (flam)').click()
+	await button('D · Derecha').click()
+	await touch(0)
+	await expect(marks).toHaveText(['iD', 'D', 'I', 'D'])
+	await button('Borrador').click()
+	await touch(1)
+	await touch(3)
+	await expect(marks).toHaveText(['iD', '·', 'I', '·'])
+	await button('Listo').click()
+	await button('Digitación').click()
+	await touch(0)
+	await expect(marks).toHaveText(['iD', '·', 'I', '·'])
+})
+
+test('arrastra la mano activa sobre varios golpes con el ratón', async ({ page }) => {
+	const button = await openScore(page, [1], [1, 2, 1, 2])
+	await button('Digitación').click()
+	await button('I · Izquierda').click()
+	const hits = page.locator('.note button')
+	await hits.first().hover()
+	await page.mouse.down()
+	await hits.nth(1).hover()
+	await hits.nth(2).hover()
+	await page.mouse.up()
+	await hits.last().hover()
+	await expect(hits.locator('b')).toHaveText(['I', 'I', 'I', '·'])
 })

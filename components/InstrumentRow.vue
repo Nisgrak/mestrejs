@@ -48,7 +48,7 @@
 			<UButton
 				:variant="editing ? 'solid' : 'soft'"
 				:aria-pressed="editing"
-				@click="() => { editing = !editing }"
+				@click="editing = !editing; brush = undefined"
 			>{{ editing ? 'Listo' : 'Digitación' }}</UButton>
 			<UDropdownMenu
 				:items="[
@@ -70,14 +70,15 @@
 			<StickingEditor
 				v-if="editing"
 				class="mb-2"
+				v-model:brush="brush"
 				:hits="hits"
 				:selected="activeHit"
 				:value="instrument.sticking?.[activeHit]"
 				@select="selected = $event"
 				:can-invert="!!instrument.sticking"
 				@change="changeHand"
-				@alternate="emit('update:instrument', alternateHands(instrument))"
-				@invert="emit('update:instrument', invertHands(instrument))"
+				@alternate="brush = undefined; emit('update:instrument', alternateHands(instrument))"
+				@invert="brush = undefined; emit('update:instrument', invertHands(instrument))"
 			/>
 			<div
 				class="w-full gap-10px"
@@ -106,8 +107,9 @@
 							:editing="editing"
 							:sticking="instrument.sticking"
 							:position="`${indexRow}:${indexGroup}:${indexNote}:`"
-							:selected="activeHit"
-							@select="selected = $event"
+							:selected="brush ? undefined : activeHit"
+							:painting="!!brush"
+							@select="paintHit"
 							:index="(0 / beat.beatsPerBar) * (beat.name === '6/8' ? 2 : 1)"
 							:instrument-index="instrument.type"
 							@update:note="updateInstrument(indexRow, indexGroup, indexNote, $event)"
@@ -216,7 +218,7 @@
 <script setup lang="ts">
 import { type Beat, type Instrument } from '../stores/songStore'
 import { computed, nextTick, onBeforeUnmount, onMounted, type CSSProperties, type PropType, ref, watch } from 'vue'
-import { alternateHands, invertHands, hitKeys, pruneSticking, type Sticking } from '../utils/sticking'
+import { alternateHands, invertHands, hitKeys, pruneSticking, withMordente, type Sticking, type StickingBrush } from '../utils/sticking'
 import Note from './NoteBox.vue'
 import { useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
@@ -247,12 +249,23 @@ const selected = ref('')
 const hits = computed(() => editing.value ? hitKeys(props.instrument) : [])
 const activeHit = computed(() => hits.value.includes(selected.value) ? selected.value : hits.value[0] ?? '')
 
-function changeHand(value?: Sticking) {
-	if (!activeHit.value) return
+const brush = ref<StickingBrush>()
+
+function paintHit(key: string) {
+	selected.value = key
+	if (!brush.value) return
+	if (brush.value === 'erase') return changeHand(undefined, key)
+	const existing = props.instrument.sticking?.[key]
+	changeHand(withMordente(brush.value, brush.value.length === 2 || existing?.length === 2), key)
+}
+
+function changeHand(value?: Sticking, key = activeHit.value) {
+	if (!key || props.instrument.sticking?.[key] === value) return
 	const instrument = { ...props.instrument, sticking: { ...props.instrument.sticking } }
-	if (value) instrument.sticking[activeHit.value] = value
-	else delete instrument.sticking[activeHit.value]
-	emit('update:instrument', pruneSticking(instrument))
+	if (value) instrument.sticking[key] = value
+	else delete instrument.sticking[key]
+	if (!Object.keys(instrument.sticking).length) delete instrument.sticking
+	emit('update:instrument', instrument)
 }
 
 let askDelete = () => {

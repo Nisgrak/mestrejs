@@ -15,36 +15,32 @@
 		@touchcancel="handleTouchEnd"
 		@touchmove="handleTouchMove"
 	>
-		<div
-			v-if="!Array.isArray(note)"
-			class="w-full h-full"
-			@click="handleMainNoteClick"
+		<component
+			v-for="(hit, sub) in Array.isArray(note) ? note : [note]"
+			:is="editing && hit ? 'button' : 'div'"
+			:key="sub"
+			class="hit-content"
+			:class="[
+				Array.isArray(note) && `note${sub}`,
+				{
+					'selected-hit': editing && selected === position + sub,
+					'!border-red-600': actualNotePlaying === sub,
+					'paintable': painting && hit
+				}
+			]"
+			:data-hand="editing && hit ? sticking?.[position + sub]?.slice(-1) : undefined"
+			:aria-label="editing && hit ? 'Golpe · ' + (sticking?.[position + sub] || 'Sin asignar') : undefined"
+			@click="Array.isArray(note) ? handleSubNoteClick(sub) : handleMainNoteClick()"
+			@mousedown="paint($event, hit, sub)"
+			@mouseenter="paint($event, hit, sub)"
 		>
-			<div class="hit-content" :class="{ 'selected-hit': editing && selected === position + 0 }">
-				<UIcon
-					v-if="getIconName(instrumentIndex, note)"
-					:name="getIconName(instrumentIndex, note)!"
-					class="h-8 w-8"
-				/>
-				<b v-if="note && (editing || sticking)">{{ sticking?.[position + 0] || '·' }}</b>
-			</div>
-		</div>
-		<template v-else>
-			<div
-				v-for="(subNote, index) in note"
-				:key="index"
-				:class="[`note${index}`, editing && selected === position + index ? 'selected-hit' : '', typeof actualNotePlaying === 'number' && index === actualNotePlaying ? '!border-red-600' : '']"
-				class="hit-content"
-				@click="handleSubNoteClick(index)"
-			>
-				<UIcon
-					v-if="getIconName(instrumentIndex, subNote)"
-					:name="getIconName(instrumentIndex, subNote)!"
-					class="h-4 w-4"
-				/>
-				<b v-if="subNote && (editing || sticking)">{{ sticking?.[position + index] || '·' }}</b>
-			</div>
-		</template>
+			<UIcon
+				v-if="getIconName(instrumentIndex, hit)"
+				:name="getIconName(instrumentIndex, hit)!"
+				:class="Array.isArray(note) ? 'h-4 w-4' : 'h-8 w-8'"
+			/>
+			<b v-if="hit && (editing || sticking)">{{ sticking?.[position + sub] || '·' }}</b>
+		</component>
 	</div>
 </template>
 
@@ -55,6 +51,7 @@ import { computed, onBeforeUnmount, type PropType, ref } from 'vue';
 
 const props = defineProps({
 	editing: Boolean,
+	painting: Boolean,
 	sticking: Object as PropType<Record<string, Sticking>>,
 	position: { type: String, required: true },
 	selected: String,
@@ -130,6 +127,10 @@ let clearLongPressTimeout = () => {
 		clearTimeout(longPressTimeout)
 		longPressTimeout = null
 	}
+}
+
+function paint(event: MouseEvent, hit: number, sub: number) {
+	if (props.painting && hit && event.buttons === 1) emit('select', props.position + sub)
 }
 
 let handleMainNoteClick = () => {
@@ -370,5 +371,10 @@ defineExpose({
 .hit-content { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; width: 100% }
 .hit-content b { font-size: 14px; line-height: 16px }
 .multi-note b { font-size: 11px; line-height: 13px }
-.selected-hit { background: #fff7ed; color: #9a3412; box-shadow: inset 0 0 0 2px #f97316; border-radius: 4px }
+.hit-content.paintable { cursor: crosshair }
+.hit-content.paintable:hover { box-shadow: inset 0 0 0 2px #f97316 }
+.hit-content[data-hand="D"] { background: #dbeafe; color: #1e40af }
+.hit-content[data-hand="I"] { background: #ede9fe; color: #5b21b6 }
+.hit-content:focus-visible { outline: 2px solid #111827; outline-offset: -3px }
+.hit-content.selected-hit { background: #fff7ed; color: #9a3412; box-shadow: inset 0 0 0 2px #f97316; border-radius: 4px }
 </style>
