@@ -70,8 +70,8 @@
 			<div
 				v-for="(noteLine, indexRow) in instrument.noteLines"
 				:key="indexRow"
-				class="gap-10px"
 				:class="[numOfGroupsClass, horizontalView ? 'flex shrink-0 flex-nowrap' : 'grid w-full grid-cols-1 justify-items-center']"
+				:style="{ gap: `${songStore.noteSpacing}px` }"
 			>
 				<div
 					v-for="(group, indexGroup) in noteLine"
@@ -195,6 +195,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, type CSSProperties, typ
 import Note from './NoteBox.vue'
 import { useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
+
+const songStore = useSongStore()
 
 const props = defineProps({
 	instrument: {

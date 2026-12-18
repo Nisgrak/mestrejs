@@ -1,6 +1,23 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { buildArrangementFromLibrary, buildLegacySongFromComposition } from '@/utils/composition'
+
+const DEFAULT_NOTE_SPACING = 10
+const GUEST_SPACING_KEY = 'mestrejs:guest:noteSpacing'
+
+function validSpacing(value: unknown) {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 30
+		? value : DEFAULT_NOTE_SPACING
+}
+
+function readGuestSpacing() {
+	try {
+		const stored = localStorage.getItem(GUEST_SPACING_KEY)
+		return stored ? validSpacing(Number(stored)) : DEFAULT_NOTE_SPACING
+	} catch {
+		return DEFAULT_NOTE_SPACING
+	}
+}
 
 type DirectusUser = Record<string, any>
 
@@ -52,6 +69,53 @@ export const useSongStore = defineStore('song', () => {
 	})
 
 	const user = ref<DirectusUser | undefined>(undefined)
+
+	const noteSpacing = ref(DEFAULT_NOTE_SPACING)
+
+	function initNoteSpacing() {
+		return watch(() => user.value?.id, (userId, _, onCleanup) => {
+			noteSpacing.value = userId ? DEFAULT_NOTE_SPACING : readGuestSpacing()
+			let ignoreLoad = false
+			let loading = false
+			let timer: ReturnType<typeof setTimeout> | undefined
+
+			if (userId) {
+				void $fetch<{ settings: Record<string, unknown> }>('/api/user/settings')
+					.then(({ settings }) => {
+						if (ignoreLoad) return
+						loading = true
+						noteSpacing.value = validSpacing(settings.noteSpacing)
+						loading = false
+					})
+					.catch(() => { /* Conserva el valor actual si falla la carga. */ })
+			}
+
+			const stop = watch(noteSpacing, value => {
+				if (loading) return
+				if (!userId) {
+					try {
+						localStorage.setItem(GUEST_SPACING_KEY, String(value))
+					} catch {
+						// Sin almacenamiento disponible, el ajuste dura hasta recargar.
+					}
+					return
+				}
+				ignoreLoad = true
+				clearTimeout(timer)
+				timer = setTimeout(() => {
+					void $fetch('/api/user/settings', {
+						method: 'PATCH', body: { settings: { noteSpacing: value } }
+					}).catch(() => { /* Mantén el ajuste en pantalla sin conexión. */ })
+				}, 800)
+			}, { flush: 'sync' })
+
+			onCleanup(() => {
+				stop()
+				ignoreLoad = true
+				clearTimeout(timer)
+			})
+		}, { immediate: true, flush: 'sync' })
+	}
 
 	const instruments: InstrumentDefinition[] = [
 		{
@@ -250,6 +314,8 @@ export const useSongStore = defineStore('song', () => {
 		name,
 		showNote,
 		horizontalView,
+		noteSpacing,
+		initNoteSpacing,
 		beats,
 		sectionLibrary,
 		arrangement,

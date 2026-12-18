@@ -23,6 +23,7 @@ useServerSeoMeta({
 let songStore = useSongStore()
 
 onMounted(async () => {
+	songStore.initNoteSpacing()
 
 	const { token } = useDirectusToken();
 

@@ -173,7 +173,8 @@
 								{ label: 'Borrar notas', icon: 'i-lucide-eraser', onSelect: () => { showMoreActions = false; clearNotes() } },
 								{ label: 'Insertar canción', icon: 'i-lucide-code', onSelect: () => { showMoreActions = false; insert() } },
 								{ label: 'Imprimir PDF', icon: 'i-lucide-printer', onSelect: () => { showMoreActions = false; printCompositionPdf() } },
-								{ label: 'Descargar MP3', icon: 'i-lucide-download', disabled: songStore.arrangement.length === 0 || isExporting, onSelect: () => { showMoreActions = false; downloadCompositionMp3() } }
+								{ label: 'Descargar MP3', icon: 'i-lucide-download', disabled: songStore.arrangement.length === 0 || isExporting, onSelect: () => { showMoreActions = false; downloadCompositionMp3() } },
+								{ label: 'Ajustes', icon: 'i-lucide-settings', onSelect: () => { showMoreActions = false; showSettingsModal = true } }
 							]"
 						>
 							<UButton
@@ -863,10 +864,37 @@
 									:loading="isExporting"
 									@click="showActionsSheet = false; downloadCompositionMp3()"
 								>Descargar MP3</UButton>
+								<UButton
+									variant="ghost"
+									icon="i-lucide-settings"
+									@click="showActionsSheet = false; showSettingsModal = true"
+								>Ajustes</UButton>
 							</div>
 						</div>
 					</template>
 				</USlideover>
+
+				<UModal
+					v-model:open="showSettingsModal"
+					title="Ajustes"
+					:description="songStore.user ? 'Preferencias de tu cuenta' : 'Preferencias guardadas en este navegador'"
+					:ui="{ content: 'sm:max-w-sm' }"
+				>
+					<template #body>
+						<div class="flex items-center gap-3">
+							<span class="text-sm">Separación entre grupos</span>
+							<USlider
+								class="min-w-0 flex-1"
+								v-model="songStore.noteSpacing"
+								:min="0"
+								:max="30"
+								:step="1"
+								aria-label="Separación entre grupos"
+							/>
+							<span class="w-10 text-right text-sm tabular-nums">{{ songStore.noteSpacing }}px</span>
+						</div>
+					</template>
+				</UModal>
 
 				<UModal
 					v-model:open="showConfirmModal"
@@ -1090,6 +1118,7 @@ definePageMeta({
 let playing = ref(false);
 let sectionsRefs = useTemplateRefsList<InstanceType<typeof SongSection>>()
 type ShareVisibility = 'private' | 'public' | 'password'
+const showSettingsModal = ref(false)
 const showConfirmModal = ref(false)
 const confirmDialogTitle = ref('Confirmar acción')
 const confirmDialogMessage = ref('')
