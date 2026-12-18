@@ -100,16 +100,18 @@ test('descarga un MP3 reproducible que respeta los silencios iniciales', async (
 	expect(Math.abs(audio.onset - 14 * 60 / 90 / 4)).toBeLessThan(.1)
 })
 
-test('edita la digitación con teclado y comprueba la accesibilidad de sus controles', async ({ page }) => {
+test('edita la digitación con teclado y comprueba la accesibilidad de sus controles', async ({ page, browserName }) => {
+	// Con la configuración predeterminada de macOS, WebKit incluye botones al usar Opción + Tab.
+	const nextControl = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
 	const button = await openScore(page, [1])
 	await button('Digitación').focus()
 	await page.keyboard.press('Enter')
 	await button('D · Derecha').focus()
-	await page.keyboard.press('Tab')
+	await page.keyboard.press(nextControl)
 	await expect(button('I · Izquierda')).toBeFocused()
 	await page.keyboard.press('Space')
 	await expect(button('I · Izquierda')).toHaveAttribute('aria-pressed', 'true')
-	await page.keyboard.press('Tab')
+	await page.keyboard.press(nextControl)
 	await expect(button('Mordente (flam)')).toBeFocused()
 	await page.keyboard.press('Enter')
 	await expect(button('Mordente (flam)')).toHaveAttribute('aria-pressed', 'true')
