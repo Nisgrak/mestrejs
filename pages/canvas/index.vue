@@ -1952,12 +1952,15 @@ async function startPlaybackWithWebAudio(runId: number) {
 
 	audioContext.onstatechange = () => emitAudioDebug('canvas', 'web audio state changed', getAudioContextDiagnostics(audioContext))
 	emitAudioDebug('canvas', 'web audio unlock begin', getAudioContextDiagnostics(audioContext))
-	const unlockResult = await unlockAudioContext(audioContext)
+	// Start the audio unlock in the click handler while the worker prepares the score.
+	const [unlockResult, score] = await Promise.all([
+		unlockAudioContext(audioContext),
+		prepareScore(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore)
+	])
 	emitAudioDebug('canvas', 'web audio unlock result', unlockResult)
 	if (audioContext.state !== 'running') {
 		throw new Error(`AudioContext did not start: ${audioContext.state}`)
 	}
-	const score = await prepareScore(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore)
 
 	if (runId !== playbackRunId || !playing.value) {
 		emitAudioDebug('canvas', 'web audio start aborted after buffer', { runId, playbackRunId, playing: playing.value })
