@@ -7,6 +7,11 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig({
 	test: {
 		passWithNoTests: true,
+		coverage: {
+			provider: 'v8',
+			include: ['utils/**/*.ts', 'stores/**/*.ts', 'composables/**/*.ts', 'server/utils/**/*.ts'],
+			reporter: ['text', 'html', 'json-summary']
+		},
 		projects: [
 			{
 				resolve: {

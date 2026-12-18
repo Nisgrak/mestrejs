@@ -122,7 +122,7 @@
 						<UButton
 							color="neutral"
 							variant="ghost"
-							@click="showSelectInstrumentModal = false"
+							@click="() => { showSelectInstrumentModal = false }"
 						>Cancelar</UButton>
 					</div>
 				</div>
@@ -139,13 +139,14 @@ import { useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
 import { dragAndDrop } from '@formkit/drag-and-drop/vue';
 import { createId } from '@/utils/id';
-import { buildCompositionAudio } from '@/utils/compositionAudio';
+import { prepareScore } from '@/utils/compositionAudio';
 import {
 	configurePlaybackAudioSession,
 	getAudioContextDiagnostics,
 	getSharedAudioContext,
 	unlockAudioContext
 } from '@/utils/browserAudio';
+import { startScorePlayback } from '@/utils/scorePlayback'
 import { emitAudioDebug } from '@/utils/audioDebug';
 
 let songStore = useSongStore()
@@ -180,13 +181,11 @@ type SectionPlaybackEvent = {
 }
 const activePlaybackKeys = new Map<number, string>()
 let sectionAudioContext: AudioContext | null = null
-let sectionPlaybackSource: AudioBufferSourceNode | null = null
+let sectionPlaybackSource: ReturnType<typeof startScorePlayback> | null = null
 let sectionPlaybackStartedAtSec = 0
 let sectionPlaybackDurationMs = 0
 let sectionPlaybackAnimationFrame = 0
 let sectionPlaybackRunId = 0
-let sectionAudioBufferCacheKey = ''
-let sectionAudioBufferCache: AudioBuffer | null = null
 let sectionDebugFrameCount = 0
 const beatMenuItems = computed(() =>
 	songStore.beats.map((beat) => ({
@@ -351,51 +350,6 @@ function clearPlaybackHighlights() {
 }
 
 
-function getSectionPlaybackCacheKey() {
-	return JSON.stringify({
-		bpm: songStore.bpm,
-		section: props.section
-	})
-}
-
-async function getSectionAudioBuffer(decodeAudioContext?: AudioContext) {
-	const cacheKey = getSectionPlaybackCacheKey()
-	if (sectionAudioBufferCache && sectionAudioBufferCacheKey === cacheKey) {
-		emitAudioDebug('section', 'audio buffer cache hit', {
-			sectionId: props.section.id,
-			duration: sectionAudioBufferCache.duration,
-			length: sectionAudioBufferCache.length,
-			sampleRate: sectionAudioBufferCache.sampleRate
-		})
-		return sectionAudioBufferCache
-	}
-
-	const startTime = performance.now()
-	emitAudioDebug('section', 'building audio buffer', {
-		sectionId: props.section.id,
-		instruments: props.section.instruments.length,
-		bpm: songStore.bpm,
-		sharedDecodeContext: Boolean(decodeAudioContext)
-	})
-	const audioBuffer = await buildCompositionAudio(
-		[{ id: props.section.id, sectionId: props.section.id, repeats: 1 }],
-		[props.section],
-		songStore.bpm,
-		songStore,
-		{ decodeAudioContext }
-	)
-	emitAudioDebug('section', 'audio buffer built', {
-		sectionId: props.section.id,
-		duration: audioBuffer.duration,
-		length: audioBuffer.length,
-		sampleRate: audioBuffer.sampleRate,
-		elapsedMs: Math.round(performance.now() - startTime)
-	})
-	sectionAudioBufferCache = audioBuffer
-	sectionAudioBufferCacheKey = cacheKey
-	return audioBuffer
-}
-
 function ensureSectionAudioContext() {
 	if (sectionAudioContext) {
 		return sectionAudioContext
@@ -405,26 +359,9 @@ function ensureSectionAudioContext() {
 	return sectionAudioContext
 }
 
-function stopSectionPlaybackSource(stopAudio = true) {
-	if (!sectionPlaybackSource) {
-		return
-	}
-
-	const source = sectionPlaybackSource
+function stopSectionPlaybackSource() {
+	sectionPlaybackSource?.stop()
 	sectionPlaybackSource = null
-	source.onended = null
-
-	if (stopAudio) {
-		try {
-			source.stop()
-		} catch {
-		}
-	}
-
-	try {
-		source.disconnect()
-	} catch {
-	}
 }
 
 function cancelSectionPlaybackAnimationFrame() {
@@ -436,9 +373,9 @@ function cancelSectionPlaybackAnimationFrame() {
 	sectionPlaybackAnimationFrame = 0
 }
 
-function finishSectionPlayback(stopAudio = false) {
+function finishSectionPlayback() {
 	cancelSectionPlaybackAnimationFrame()
-	stopSectionPlaybackSource(stopAudio)
+	stopSectionPlaybackSource()
 	playing.value = false
 	songStore.playing = false
 	clearPlaybackHighlights()
@@ -451,13 +388,7 @@ function runSectionPlaybackFrame(runId: number) {
 
 	const elapsedMs = sectionAudioContext ? Math.max(0, (sectionAudioContext.currentTime - sectionPlaybackStartedAtSec) * 1000) : 0
 
-	if (!songStore.repeat && elapsedMs >= sectionPlaybackDurationMs) {
-		syncPlaybackTime(sectionPlaybackDurationMs - 0.001, props.horizontalView)
-		finishSectionPlayback(true)
-		return
-	}
-
-	const playheadMs = songStore.repeat ? elapsedMs % sectionPlaybackDurationMs : Math.min(elapsedMs, sectionPlaybackDurationMs)
+	const playheadMs = elapsedMs % sectionPlaybackDurationMs
 	if (sectionDebugFrameCount < 5) {
 		sectionDebugFrameCount++
 		emitAudioDebug('section', 'playback frame', {
@@ -487,27 +418,18 @@ async function startSectionPlaybackWithWebAudio(runId: number) {
 	if (audioContext.state !== 'running') {
 		throw new Error(`AudioContext did not start: ${audioContext.state}`)
 	}
-	const audioBuffer = await getSectionAudioBuffer(audioContext)
+	const score = await prepareScore([{ id: props.section.id, sectionId: props.section.id, repeats: 1 }], [props.section], songStore.bpm, songStore)
 
 	if (runId !== sectionPlaybackRunId || !playing.value) {
 		emitAudioDebug('section', 'web audio start aborted after buffer', { sectionId: props.section.id, runId, sectionPlaybackRunId, playing: playing.value })
 		return
 	}
 
-	const source = audioContext.createBufferSource()
-	source.buffer = audioBuffer
-	source.loop = songStore.repeat
-	source.connect(audioContext.destination)
-	source.onended = () => {
-		if (!songStore.repeat && runId === sectionPlaybackRunId) {
-			finishSectionPlayback(false)
-		}
-	}
-
-	sectionPlaybackSource = source
-	sectionPlaybackStartedAtSec = audioContext.currentTime + 0.02
+	sectionPlaybackSource = startScorePlayback(audioContext, score, songStore.repeat, () => {
+		if (runId === sectionPlaybackRunId) finishSectionPlayback()
+	})
+	sectionPlaybackStartedAtSec = sectionPlaybackSource.downbeat
 	syncPlaybackTime(0, props.horizontalView)
-	source.start(sectionPlaybackStartedAtSec)
 	emitAudioDebug('section', 'web audio source started', { sectionId: props.section.id, startAt: sectionPlaybackStartedAtSec, ...getAudioContextDiagnostics(audioContext) })
 	sectionDebugFrameCount = 0
 	sectionPlaybackAnimationFrame = requestAnimationFrame(() => runSectionPlaybackFrame(runId))
@@ -536,7 +458,7 @@ let play = async () => {
 
 	if (sectionPlaybackDurationMs <= 0) {
 		emitAudioDebug('section', 'playback has no duration', { sectionId: props.section.id })
-		finishSectionPlayback(true)
+		finishSectionPlayback()
 		return
 	}
 
@@ -547,7 +469,7 @@ let play = async () => {
 		emitAudioDebug('section', 'playback error', { sectionId: props.section.id, message: error instanceof Error ? error.message : String(error) })
 
 		if (runId === sectionPlaybackRunId) {
-			finishSectionPlayback(true)
+			finishSectionPlayback()
 			toast.add({
 				title: 'Error al reproducir la sección',
 				description: error instanceof Error ? error.message : undefined,
@@ -562,7 +484,7 @@ let pause = () => {
 	playing.value = false
 	songStore.playing = false
 	cancelSectionPlaybackAnimationFrame()
-	stopSectionPlaybackSource(true)
+	stopSectionPlaybackSource()
 	clearPlaybackHighlights()
 }
 
@@ -593,6 +515,7 @@ function confirmBeatChange() {
 	emit('update:section', Object.assign(props.section, { beat: pendingBeat.value }))
 
 	for (const instrument of props.section.instruments) {
+		delete instrument.sticking
 		instrument.noteLines = [generateNewLine(pendingBeat.value.numOfGroups, pendingBeat.value.beatsPerBar)]
 	}
 
@@ -765,7 +688,7 @@ watch(() => songStore.repeat, (repeat) => {
 })
 
 onBeforeUnmount(() => {
-	pause()
+	if (playing.value) pause()
 	clearPlaybackHighlights()
 	unbindSectionControlsScroll()
 	if (sectionControlsRafId) {

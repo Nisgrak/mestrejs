@@ -6,7 +6,7 @@
 		>
 			<template #footer>
 				<div class="flex justify-end">
-					<UButton color="primary" icon="i-lucide-plus" @click="showDialogCreate = true">
+					<UButton color="primary" icon="i-lucide-plus" @click="() => { showDialogCreate = true }">
 						Crear página
 					</UButton>
 				</div>

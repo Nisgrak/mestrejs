@@ -24,6 +24,7 @@ let songStore = useSongStore()
 
 onMounted(async () => {
 	songStore.initNoteSpacing()
+	songStore.initFlamSettings()
 
 	const { token } = useDirectusToken();
 

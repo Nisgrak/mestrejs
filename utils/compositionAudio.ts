@@ -1,7 +1,12 @@
 import type { ArrangementItem, Section } from '@/stores/songStore'
-import { createAudioContext, createOfflineAudioContext, decodeAudioData } from '@/utils/browserAudio'
+import { createOfflineAudioContext, decodeAudioData } from '@/utils/browserAudio'
+
+import { scoreRate as sampleRate, type Stroke } from './scoreMix'
+import { mixInWorker } from './scoreWorker'
 
 interface AudioSongStore {
+	flamVolume?: number
+	flamDelay?: number
 	instruments: Array<{
 		possibleNotes: Array<{
 			src?: string | string[]
@@ -10,7 +15,6 @@ interface AudioSongStore {
 }
 
 interface BuildCompositionAudioOptions {
-	decodeAudioContext?: AudioContext
 	maxDurationMs?: number
 	maxRenderedSections?: number
 }
@@ -51,7 +55,14 @@ export class CompositionAudioRenderLimitError extends Error {
 	}
 }
 
-const sampleCache = new Map<string, AudioBuffer>()
+const sampleCache = new Map<string, Promise<Float32Array>>()
+let decoder: OfflineAudioContext | null = null
+
+function getDecoder() {
+	decoder ??= createOfflineAudioContext(1, 1, sampleRate)
+	if (!decoder) throw new Error('OfflineAudioContext is not available')
+	return decoder
+}
 
 export function normalizeCompositionAudioRepeats(repeats: number | undefined): number {
 	const value = Number(repeats)
@@ -135,27 +146,31 @@ function getSampleUrl(noteIndex: number, instrumentType: number, songStore: Audi
 	return null
 }
 
-async function decodeSample(url: string, decodeAudioContext?: AudioContext): Promise<AudioBuffer> {
-	const cached = sampleCache.get(url)
-	if (cached) {
-		return cached
-	}
-
+async function loadMonoSample(url: string) {
 	const response = await fetch(url)
-	if (!response.ok) {
-		throw new Error(`Failed to fetch ${url}: ${response.status}`)
+	if (!response.ok) throw new Error(`Failed to fetch ${url}: ${response.status}`)
+	const buffer = await decodeAudioData(getDecoder(), await response.arrayBuffer())
+	return mixInWorker({
+		type: 'mono', left: buffer.getChannelData(0),
+		right: buffer.numberOfChannels === 2 ? buffer.getChannelData(1) : undefined
+	})
+}
+
+function decodeSample(url: string) {
+	let pending = sampleCache.get(url)
+	if (!pending) {
+		pending = loadMonoSample(url).catch(error => {
+			sampleCache.delete(url)
+			throw error
+		})
+		sampleCache.set(url, pending)
 	}
-	const arrayBuffer = await response.arrayBuffer()
-	const decodeCtx = decodeAudioContext ?? createAudioContext()
-	if (!decodeCtx) {
-		throw new Error('AudioContext is not available')
-	}
-	const audioBuffer = await decodeAudioData(decodeCtx, arrayBuffer)
-	if (!decodeAudioContext) {
-		await decodeCtx.close()
-	}
-	sampleCache.set(url, audioBuffer)
-	return audioBuffer
+	return pending
+}
+
+export function preloadScoreSamples(sections: Section[], songStore: AudioSongStore) {
+	// Playback retries failed downloads and reports any remaining errors.
+	return Promise.allSettled(collectSampleUrls(sections, songStore).map(decodeSample))
 }
 
 function collectSampleUrls(sections: Section[], songStore: AudioSongStore): string[] {
@@ -179,109 +194,76 @@ function collectSampleUrls(sections: Section[], songStore: AudioSongStore): stri
 	return [...urls]
 }
 
-function scheduleSample(
-	offlineCtx: OfflineAudioContext,
-	buffer: AudioBuffer,
-	volume: number,
-	startTimeSec: number
+// Keep only timing data for unchanged sections. Samples are shared by all instances.
+const plans = new WeakMap<Section, { key: string, events: Stroke[] }>()
+
+export async function prepareScore(
+	arrangement: ArrangementItem[], sectionLibrary: Section[], bpm: number, songStore: AudioSongStore,
+	options: BuildCompositionAudioOptions = {}
 ) {
-	const source = offlineCtx.createBufferSource()
-	source.buffer = buffer
-	const gainNode = offlineCtx.createGain()
-	gainNode.gain.value = volume
-	source.connect(gainNode).connect(offlineCtx.destination)
-	source.start(startTimeSec)
-}
-
-function scheduleSection(
-	offlineCtx: OfflineAudioContext,
-	section: Section,
-	bpm: number,
-	startTimeSec: number,
-	sampleBuffers: Map<string, AudioBuffer>,
-	songStore: AudioSongStore
-) {
-	for (const instrument of section.instruments) {
-		let accTime = 0
-
-		for (const noteLine of instrument.noteLines) {
-			for (const group of noteLine) {
-				const timeOfGroup = getTimeOfNote(bpm, section.beat.beatsPerBar, group.length)
-
-				for (const note of group) {
-					if (Array.isArray(note)) {
-						const noteLong = timeOfGroup / note.length
-
-						for (const subNote of note) {
-							if (subNote !== 0) {
-								const url = getSampleUrl(subNote, instrument.type, songStore)
-								const buffer = url ? sampleBuffers.get(url) : undefined
-								if (buffer) {
-									scheduleSample(offlineCtx, buffer, instrument.vol, startTimeSec + accTime / 1000)
-								}
-							}
-							accTime += noteLong
-						}
-					} else {
-						if (note !== 0) {
-							const url = getSampleUrl(note, instrument.type, songStore)
-							const buffer = url ? sampleBuffers.get(url) : undefined
-							if (buffer) {
-								scheduleSample(offlineCtx, buffer, instrument.vol, startTimeSec + accTime / 1000)
-							}
-						}
-						accTime += timeOfGroup
-					}
-				}
-			}
+	const timeline = arrangement.map(({ id, sectionId, repeats }) => ({ id, sectionId, repeats }))
+	const { totalDurationMs } = assertCanRenderCompositionAudio(timeline, sectionLibrary, bpm, options)
+	const settings = {
+		bpm, delay: songStore.flamDelay ?? 25, volume: (songStore.flamVolume ?? 40) / 100,
+		sounds: songStore.instruments.map((instrument, type) =>
+			instrument.possibleNotes.map((_, note) => getSampleUrl(note, type, songStore)))
+	}
+	const byId = new Map(sectionLibrary.map(section => [section.id, section]))
+	const selected = new Set(timeline.map(item => item.sectionId))
+	const changed: Section[] = []
+	const settingsKey = JSON.stringify(settings)
+	const keys: string[] = []
+	const compiled = new Map<string, Stroke[]>()
+	const durations = new Map<string, number>()
+	for (const id of selected) {
+		const section = byId.get(id)
+		if (!section) continue
+		durations.set(id, getSectionDurationMs(section, bpm))
+		const snapshot = JSON.stringify(section)
+		const key = settingsKey + snapshot
+		const cached = plans.get(section)
+		if (cached?.key === key) compiled.set(id, cached.events)
+		else {
+			keys.push(key)
+			// Snapshot reactive data before passing it to the worker.
+			changed.push(JSON.parse(snapshot))
 		}
 	}
+	if (changed.length) {
+		const results = await mixInWorker({ type: 'compile', sections: changed, settings })
+		changed.forEach(({ id }, index) => {
+			compiled.set(id, results[index])
+			plans.set(byId.get(id)!, { key: keys[index], events: results[index] })
+		})
+	}
+
+	let offset = 0
+	const events: Stroke[] = []
+	for (const item of timeline) {
+		const strokes = compiled.get(item.sectionId)
+		if (!strokes) continue
+		const repeats = normalizeCompositionAudioRepeats(item.repeats)
+		for (let i = 0; i < repeats; i++) {
+			for (const stroke of strokes) events.push({ ...stroke, time: stroke.time + offset })
+			offset += durations.get(item.sectionId)!
+		}
+	}
+	events.sort((a, b) => a.time - b.time)
+	const pickup = Math.max(0, -(events[0]?.time ?? 0))
+	for (const event of events) event.time += pickup
+	const samples = new Map<string, Float32Array>()
+	const urls = new Set(events.map(event => event.url))
+	await Promise.all([...urls].map(async url => samples.set(url, await decodeSample(url))))
+	return { events, samples, pickup, duration: totalDurationMs }
 }
 
 export async function buildCompositionAudio(
-	arrangement: ArrangementItem[],
-	sectionLibrary: Section[],
-	bpm: number,
-	songStore: AudioSongStore,
+	arrangement: ArrangementItem[], sectionLibrary: Section[], bpm: number, songStore: AudioSongStore,
 	options: BuildCompositionAudioOptions = {}
-): Promise<AudioBuffer> {
-	const renderStats = assertCanRenderCompositionAudio(arrangement, sectionLibrary, bpm, options)
-	const sectionById = new Map(sectionLibrary.map((s) => [s.id, s]))
-
-	let totalDurationMs = renderStats.totalDurationMs
-
-	if (totalDurationMs === 0) {
-		totalDurationMs = getSectionDurationMs(sectionLibrary[0] || { id: '', name: '', instruments: [], beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 4 } }, bpm)
-	}
-
-	const sampleRate = 44100
-	const totalDurationSec = totalDurationMs / 1000
-	const offlineCtx = createOfflineAudioContext(1, Math.ceil(sampleRate * totalDurationSec) + 1, sampleRate)
-	if (!offlineCtx) {
-		throw new Error('OfflineAudioContext is not available')
-	}
-
-	const uniqueSections = [...new Set(arrangement.map((item) => sectionById.get(item.sectionId)).filter(Boolean))] as Section[]
-	const urls = collectSampleUrls(uniqueSections, songStore)
-	const sampleBuffers = new Map<string, AudioBuffer>()
-	await Promise.all(
-		urls.map(async (url) => {
-			sampleBuffers.set(url, await decodeSample(url, options.decodeAudioContext))
-		})
-	)
-
-	let currentTimeMs = 0
-	for (const item of arrangement) {
-		const section = sectionById.get(item.sectionId)
-		if (!section) continue
-		const repeats = normalizeCompositionAudioRepeats(item.repeats)
-		const sectionDurationMs = getSectionDurationMs(section, bpm)
-
-		for (let r = 0; r < repeats; r++) {
-			scheduleSection(offlineCtx, section, bpm, currentTimeMs / 1000, sampleBuffers, songStore)
-			currentTimeMs += sectionDurationMs
-		}
-	}
-
-	return offlineCtx.startRendering()
+) {
+	const score = await prepareScore(arrangement, sectionLibrary, bpm, songStore, options)
+	const pcm = await mixInWorker({ type: 'render', ...score, duration: score.duration + score.pickup })
+	const buffer = getDecoder().createBuffer(1, pcm.length, sampleRate)
+	buffer.getChannelData(0).set(pcm)
+	return buffer
 }

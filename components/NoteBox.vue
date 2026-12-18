@@ -6,7 +6,8 @@
 			[`defaultSubnotes-${Array.isArray(note) && note.length}`]: Array.isArray(note),
 			'unique-note': !Array.isArray(note),
 			'multi-note': Array.isArray(note),
-			'show-note': songStore.showNote
+			'show-note': songStore.showNote,
+			'with-hands': editing || sticking
 		}"
 		@contextmenu="changeNoteType"
 		@touchstart="handleTouchStart"
@@ -19,20 +20,21 @@
 			class="w-full h-full"
 			@click="handleMainNoteClick"
 		>
-			<div class="grid h-full w-full place-items-center">
+			<div class="hit-content" :class="{ 'selected-hit': editing && selected === position + 0 }">
 				<UIcon
 					v-if="getIconName(instrumentIndex, note)"
 					:name="getIconName(instrumentIndex, note)!"
 					class="h-8 w-8"
 				/>
+				<b v-if="note && (editing || sticking)">{{ sticking?.[position + 0] || '·' }}</b>
 			</div>
 		</div>
 		<template v-else>
 			<div
 				v-for="(subNote, index) in note"
 				:key="index"
-				:class="[`note${index}`, typeof actualNotePlaying === 'number' && index === actualNotePlaying ? '!border-red-600' : '']"
-				class="flex h-full w-full items-center justify-center"
+				:class="[`note${index}`, editing && selected === position + index ? 'selected-hit' : '', typeof actualNotePlaying === 'number' && index === actualNotePlaying ? '!border-red-600' : '']"
+				class="hit-content"
 				@click="handleSubNoteClick(index)"
 			>
 				<UIcon
@@ -40,16 +42,22 @@
 					:name="getIconName(instrumentIndex, subNote)!"
 					class="h-4 w-4"
 				/>
+				<b v-if="subNote && (editing || sticking)">{{ sticking?.[position + index] || '·' }}</b>
 			</div>
 		</template>
 	</div>
 </template>
 
 <script setup lang="ts">
+import type { Sticking } from '../utils/sticking'
 import { computed, onBeforeUnmount, type PropType, ref } from 'vue';
 
 
 const props = defineProps({
+	editing: Boolean,
+	sticking: Object as PropType<Record<string, Sticking>>,
+	position: { type: String, required: true },
+	selected: String,
 	note: {
 		type: [Number, Array] as PropType<number | number[]>,
 		required: true
@@ -111,7 +119,7 @@ let changeColor = (lightTime: number, note?: number) => {
 
 }
 
-let emit = defineEmits(['update:note'])
+let emit = defineEmits(['update:note', 'select'])
 
 const LONG_PRESS_MS = 450
 let longPressTimeout: ReturnType<typeof setTimeout> | null = null
@@ -125,6 +133,10 @@ let clearLongPressTimeout = () => {
 }
 
 let handleMainNoteClick = () => {
+	if (props.editing) {
+		if (props.note) emit('select', props.position + 0)
+		return
+	}
 	if (longPressTriggered.value) {
 		longPressTriggered.value = false
 		return
@@ -136,6 +148,10 @@ let handleMainNoteClick = () => {
 }
 
 let handleSubNoteClick = (index: number) => {
+	if (props.editing) {
+		if (Array.isArray(props.note) && props.note[index]) emit('select', props.position + index)
+		return
+	}
 	if (longPressTriggered.value) {
 		longPressTriggered.value = false
 		return
@@ -146,6 +162,7 @@ let handleSubNoteClick = (index: number) => {
 
 let changeNoteType = (self?: Event) => {
 	self?.preventDefault();
+	if (props.editing) return
 
 	if (Array.isArray(props.note)) {
 		if (props.note.length < 4) {
@@ -162,6 +179,7 @@ let changeNoteType = (self?: Event) => {
 
 let handleTouchStart = () => {
 	longPressTriggered.value = false
+	if (props.editing) return
 	clearLongPressTimeout()
 
 	longPressTimeout = setTimeout(() => {
@@ -345,4 +363,12 @@ defineExpose({
 	-webkit-user-select: none;
 	user-select: none;
 }
+</style>
+
+<style scoped>
+.note.with-hands { height: 74px }
+.hit-content { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; width: 100% }
+.hit-content b { font-size: 14px; line-height: 16px }
+.multi-note b { font-size: 11px; line-height: 13px }
+.selected-hit { background: #fff7ed; color: #9a3412; box-shadow: inset 0 0 0 2px #f97316; border-radius: 4px }
 </style>

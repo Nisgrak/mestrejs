@@ -152,8 +152,8 @@ export function migratePartiture(oldFormat: any) {
 				to: 4,
 				migrate: (state) => ({
 					bpm: state.bpm,
-					name: "Partitura sin nombre",
-					id: createId(),
+					name: state.name ?? "Partitura sin nombre",
+					id: state.id ?? createId(),
 					song: state.song.map((section) => ({
 						beat: section.beat,
 						id: createId(),
@@ -164,22 +164,11 @@ export function migratePartiture(oldFormat: any) {
 							lines: instrument.lines,
 							vol: instrument.vol,
 							noteLines: instrument.notes.reduce((acc, note, index) => {
-								if (acc.length === 0) {
-									acc.push([[]]);
-								}
-
-								if (acc.at(-1)?.at(-1)?.length === section.beat.beatsPerBar) {
-									acc.at(-1)?.push([]);
-
-								}
-
-								if (acc.at(-1)?.length === section.beat.numOfGroups + 1) {
-									acc?.push([[]]);
-
-								}
-
-								acc.at(-1)?.at(-1)?.push(note)
-
+								const { beatsPerBar, numOfGroups } = section.beat
+								if (index % (beatsPerBar * numOfGroups) === 0) acc.push([])
+								const line = acc[acc.length - 1]
+								if (index % beatsPerBar === 0) line.push([])
+								line[line.length - 1].push(note)
 								return acc;
 							}, [] as Note[][][])
 						})),

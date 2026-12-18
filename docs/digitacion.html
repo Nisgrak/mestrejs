@@ -1,0 +1,44 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Digitación · Caixa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:var(--foreground,#242427);font:14px var(--font-sans,system-ui);--orange:var(--chart-1,#ea580c);--line:var(--border,#dedee2);--base:var(--card,#fff);--soft:var(--secondary,#f4f4f5);--ink:color-mix(in srgb,var(--foreground,CanvasText) 76%,transparent);--tone:light-dark(#b84206,#ff9a54);--wash:light-dark(#fff3e8,#442615);color-scheme:inherit}main{max-width:740px;margin:auto;padding-block:12px}header,.row,nav,.choices,.bottom{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header,.row,.bottom{justify-content:space-between}strong{font-size:19px}small,.hint{color:var(--ink);font-size:13px}nav{background:var(--soft);border-radius:10px;padding:4px;gap:2px}button{cursor:pointer;font:inherit;font-weight:550;color:inherit;background:transparent;border:1px solid transparent;border-radius:7px;min-height:38px;padding:0 12px}nav button[aria-pressed=true]{background:var(--base);box-shadow:0 1px 4px #0002;color:var(--tone)}button:hover{background:var(--soft)}#score{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,264px),1fr));gap:16px;margin:22px 0}.beat{display:flex}.cell{flex:1;padding:0;border-radius:0;display:grid;gap:6px;justify-items:stretch;border:0}.count{font-size:12px;color:var(--ink)}.cell:first-child .count{font-weight:800;color:inherit}.hit{height:52px;display:grid;place-items:center;border:1px solid var(--line);margin-left:-1px}.cell:first-child .hit{border-radius:7px 0 0 7px}.cell:last-child .hit{border-radius:0 7px 7px 0}.cell[aria-pressed=true] .hit{background:var(--wash);outline:2px solid #f97316;outline-offset:-2px;color:var(--tone)}.hand{height:28px;display:flex;align-items:baseline;justify-content:center;gap:2px;font:bold 17px system-ui}.hand em,.sample em{font:bold 12px system-ui;color:var(--tone)}.empty{color:var(--ink);font-weight:400}.panel{padding:16px;background:var(--base);border:1px solid var(--line);border-radius:var(--radius,14px)}.sample{font-size:21px;font-weight:700;min-width:42px;text-align:center;background:var(--wash);border-radius:7px;padding:5px}.choices{display:grid;grid-template-columns:1fr 1fr auto;margin:8px 0 16px}.choices button,.bottom button{border-color:var(--line);min-height:44px}.choices button[aria-pressed=true]{background:var(--wash);color:var(--tone);border-color:#f97316}.label{margin-top:12px;font-size:13px;font-weight:600}label{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600}input{appearance:none;cursor:pointer;margin:0;width:38px;height:22px;border-radius:20px;background:#888;padding:3px}input:checked{background:#ea580c}input:before{content:'';display:block;width:16px;height:16px;background:white;border-radius:100%}input:checked:before{transform:translateX(16px)}p{margin:7px 0 0;line-height:1.55}.bottom{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}.bottom button:last-child{background:var(--foreground,#222);color:var(--background,#fff)}button:disabled{opacity:.42;cursor:default}#help{margin-top:14px} [hidden]{display:none}
+@media(max-width:480px){button{padding:0 8px;font-size:13px}.choices{grid-template-columns:1fr 1fr}.choices button:last-child{grid-column:span 2}strong{font-size:16px}.panel{padding:12px}}
+</style>
+<main><header><div><strong>Caixa</strong>　<small>4/4</small></div><nav><button id="notes">Notas</button><button id="hands">Digitación</button></nav></header>
+<div id="score"></div>
+<section class="panel" id="panel"><div class="row"><b id="where"></b><span class="sample" id="sample"></span></div>
+<div class="label">Mano principal</div><div class="choices"><button data-hand="D">D · Derecha</button><button data-hand="I">I · Izquierda</button><button data-hand="">Sin asignar</button></div>
+<label><input type="checkbox" id="flam" role="switch">Mordente (flam)</label><p class="hint" id="explain" aria-live="polite"></p>
+<div class="bottom"><button id="prev">‹ Anterior</button><button id="next">Siguiente golpe ›</button></div></section>
+<p id="help" class="hint"></p></main>
+<script>
+const el=id=>document.getElementById(id),counts=['1','E','Y','A','2','E','Y','A']
+const hits=[1,2,1,0,1,2,2,1].map((sound,i)=>({sound,hand:['D','I','D','','I','D','','I'][i],flam:i===2||i===4}))
+let selected=2,edit=true
+const mark=h=>h.hand?(h.flam?'<em>'+(h.hand==='D'?'i':'d')+'</em>':'')+h.hand:'<span class="empty">·</span>'
+const icon=s=>s?'<svg width="30" height="30" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="'+(s===1?'M6 6L18 18M6 18L18 6':'M5 12H19')+'"/></svg>':''
+function draw(){
+el('notes').ariaPressed=String(!edit);el('hands').ariaPressed=String(edit)
+el('score').innerHTML=[0,4].map(start=>'<div class="beat">'+hits.slice(start,start+4).map((h,j)=>{
+const i=start+j
+return '<button class="cell" data-id="'+i+'" aria-label="Casilla '+(i+1)+', '+(['silencio','agudo','grave'][h.sound])+' '+(h.hand||'')+(h.flam?' con mordente':'')+'" aria-pressed="'+(edit&&selected===i)+'" '+(edit&&!h.sound?'disabled':'')+'><span class="count">'+counts[i]+'</span><span class="hit">'+icon(h.sound)+'</span><span class="hand">'+(h.sound?mark(h):'')+'</span></button>'
+}).join('')+'</div>').join('')
+el('help').textContent=edit?'Selecciona un golpe. La minúscula indica la mano que entra primero y la mayúscula, la principal.':'Toca una casilla para cambiar entre agudo, grave y silencio.'
+el('panel').hidden=!edit||selected<0
+if(selected<0){if(edit)el('help').textContent='Añade un golpe en Notas para asignarle una mano.';return}
+const h=hits[selected]
+el('where').textContent='Pulso '+(1+Math.floor(selected/4))+' · '+counts[selected]+' · '+(h.sound===1?'Agudo':'Grave')
+el('sample').innerHTML=mark(h)
+document.querySelectorAll('[data-hand]').forEach(b=>b.ariaPressed=String(b.dataset.hand===h.hand))
+el('flam').checked=h.flam;el('flam').disabled=!h.hand
+el('explain').textContent=!h.hand?'Elige la mano principal para añadir un mordente.':h.flam?(h.hand==='D'?'Izquierda suave, seguida de derecha principal.':'Derecha suave, seguida de izquierda principal.'):'Añade un golpe suave con la otra mano justo antes del principal.'
+el('prev').disabled=!hits.slice(0,selected).some(x=>x.sound)
+el('next').disabled=!hits.slice(selected+1).some(x=>x.sound)
+}
+el('score').onclick=e=>{const b=e.target.closest('button');if(!b)return;selected=+b.dataset.id;const h=hits[selected];if(!edit){h.sound=(h.sound+1)%3;if(!h.sound){h.hand='';h.flam=false}}draw();document.querySelector('[data-id="'+selected+'"]').focus({preventScroll:true})}
+el('hands').onclick=()=>{edit=true;if(!hits[selected]?.sound)selected=hits.findIndex(h=>h.sound);draw()}
+el('notes').onclick=()=>{edit=false;draw()}
+document.querySelectorAll('[data-hand]').forEach(b=>b.onclick=()=>{const h=hits[selected];h.hand=b.dataset.hand;if(!h.hand)h.flam=false;draw()})
+el('flam').onchange=e=>{hits[selected].flam=e.target.checked;draw()}
+function move(step){let i=selected+step;while(hits[i]&&!hits[i].sound)i+=step;if(hits[i])selected=i;draw()}
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);draw()
+</script></html>

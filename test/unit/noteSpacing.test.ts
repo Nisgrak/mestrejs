@@ -59,3 +59,15 @@ it('ignores a late response and cancels pending writes after logout', async () =
 	expect(store.noteSpacing).toBe(7)
 	expect(request).toHaveBeenCalledTimes(1)
 })
+
+it('recuerda la intensidad y separación del mordente en el navegador', async () => {
+	const first = start()
+	first.initFlamSettings()
+	first.flamVolume = 65
+	first.flamDelay = 32
+	await vi.advanceTimersByTimeAsync(0)
+	const second = start()
+	second.initFlamSettings()
+	expect([second.flamVolume, second.flamDelay]).toEqual([65, 32])
+	expect(request).not.toHaveBeenCalled()
+})

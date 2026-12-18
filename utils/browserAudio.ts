@@ -115,7 +115,7 @@ export function createOfflineAudioContext(channels: number, length: number, samp
 	return OfflineAudioContextConstructor ? new OfflineAudioContextConstructor(channels, length, sampleRate) : null
 }
 
-export function decodeAudioData(audioContext: AudioContext, arrayBuffer: ArrayBuffer): Promise<AudioBuffer> {
+export function decodeAudioData(audioContext: BaseAudioContext, arrayBuffer: ArrayBuffer): Promise<AudioBuffer> {
 	return new Promise((resolve, reject) => {
 		const decodeResult = audioContext.decodeAudioData(arrayBuffer.slice(0), resolve, reject)
 		if (decodeResult) {

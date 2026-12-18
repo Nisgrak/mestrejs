@@ -69,7 +69,7 @@
 									class="h-9"
 									variant="outline"
 									icon="i-lucide-repeat"
-									@click="songStore.repeat = !songStore.repeat"
+									@click="() => { songStore.repeat = !songStore.repeat }"
 									:aria-label="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'"
 								/>
 							</UTooltip>
@@ -80,7 +80,7 @@
 									class="h-9"
 									variant="outline"
 									icon="i-lucide-hash"
-									@click="songStore.showNote = !songStore.showNote"
+									@click="() => { songStore.showNote = !songStore.showNote }"
 									:aria-label="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'"
 								/>
 							</UTooltip>
@@ -91,7 +91,7 @@
 									class="h-9"
 									variant="outline"
 									icon="i-lucide-layout-grid"
-									@click="songStore.horizontalView = !songStore.horizontalView"
+									@click="() => { songStore.horizontalView = !songStore.horizontalView }"
 									:aria-label="songStore.horizontalView ? 'Vista vertical' : 'Vista horizontal'"
 								/>
 							</UTooltip>
@@ -222,7 +222,7 @@
 								class="h-8 shrink-0"
 								variant="outline"
 								icon="i-lucide-repeat"
-								@click="songStore.repeat = !songStore.repeat"
+								@click="() => { songStore.repeat = !songStore.repeat }"
 								:aria-label="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'"
 							/>
 						</UTooltip>
@@ -233,7 +233,7 @@
 								class="h-8 shrink-0"
 								variant="outline"
 								icon="i-lucide-hash"
-								@click="songStore.showNote = !songStore.showNote"
+								@click="() => { songStore.showNote = !songStore.showNote }"
 								:aria-label="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'"
 							/>
 						</UTooltip>
@@ -290,7 +290,7 @@
 								class="h-8 shrink-0"
 								icon="i-lucide-ellipsis-vertical"
 								variant="ghost"
-								@click="showActionsSheet = true"
+								@click="() => { showActionsSheet = true }"
 								aria-label="Más acciones"
 							/>
 						</UTooltip>
@@ -319,7 +319,7 @@
 								class="h-8 shrink-0"
 								variant="outline"
 								icon="i-lucide-repeat"
-								@click="songStore.repeat = !songStore.repeat"
+								@click="() => { songStore.repeat = !songStore.repeat }"
 								:aria-label="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'"
 							/>
 						</UTooltip>
@@ -330,7 +330,7 @@
 								class="h-8 shrink-0"
 								variant="outline"
 								icon="i-lucide-hash"
-								@click="songStore.showNote = !songStore.showNote"
+								@click="() => { songStore.showNote = !songStore.showNote }"
 								:aria-label="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'"
 							/>
 						</UTooltip>
@@ -373,7 +373,7 @@
 								class="h-8 shrink-0"
 								icon="i-lucide-ellipsis-vertical"
 								variant="ghost"
-								@click="showActionsSheet = true"
+								@click="() => { showActionsSheet = true }"
 								aria-label="Más acciones"
 							/>
 						</UTooltip>
@@ -458,7 +458,7 @@
 										:color="mobileSidePanelTab === 'library' ? 'primary' : 'neutral'"
 										size="sm"
 										class="flex-1"
-										@click="mobileSidePanelTab = 'library'"
+										@click="() => { mobileSidePanelTab = 'library' }"
 									>
 										<span class="inline-flex items-center gap-1">
 											<UIcon
@@ -478,7 +478,7 @@
 										:color="mobileSidePanelTab === 'composition' ? 'primary' : 'neutral'"
 										size="sm"
 										class="flex-1"
-										@click="mobileSidePanelTab = 'composition'"
+										@click="() => { mobileSidePanelTab = 'composition' }"
 									>
 										<span class="inline-flex items-center gap-1">
 											<UIcon
@@ -725,14 +725,13 @@
 								Selecciona una sección de la biblioteca para empezar a editar.
 							</p>
 							<SongSection
-								v-for="(section, index) in songStore.sectionLibrary"
-								:key="section.id"
-								v-show="selectedSectionId === section.id"
-								:ref="sectionsRefs.set"
-								:section="section"
+								v-else
+								:key="selectedSection.id"
+								ref="sectionView"
+								:section="selectedSection"
 								:horizontal-view="effectiveHorizontalView"
 								:sync-notes-scroll="shouldSyncNotesScroll"
-								@update:section="updateLibrarySection(index, $event)"
+								@update:section="updateLibrarySection(selectedSectionIndex, $event)"
 							/>
 						</div>
 					</div>
@@ -877,7 +876,7 @@
 				<UModal
 					v-model:open="showSettingsModal"
 					title="Ajustes"
-					:description="songStore.user ? 'Preferencias de tu cuenta' : 'Preferencias guardadas en este navegador'"
+					description="El ajuste de mordente se guarda en este navegador."
 					:ui="{ content: 'sm:max-w-sm' }"
 				>
 					<template #body>
@@ -893,6 +892,21 @@
 							/>
 							<span class="w-10 text-right text-sm tabular-nums">{{ songStore.noteSpacing }}px</span>
 						</div>
+						<fieldset class="mt-5 grid gap-3 text-sm">
+							<legend class="mb-2 font-semibold">Mordente (flam)</legend>
+							<label class="flex items-center gap-3">
+								Intensidad
+								<input v-model.number="songStore.flamVolume" class="min-w-0 flex-1" type="range" min="5" max="100" step="5">
+								{{ songStore.flamVolume }} %
+							</label>
+							<label class="flex items-center gap-3">
+								Separación
+								<input v-model.number="songStore.flamDelay" class="min-w-0 flex-1" type="range" min="5" max="60">
+								{{ songStore.flamDelay }} ms
+							</label>
+							<p>Se aplica al volver a reproducir y al exportar. En golpes rápidos se acorta la separación.</p>
+							<button class="justify-self-start text-orange-700" @click="songStore.flamVolume = 40; songStore.flamDelay = 25">Restablecer mordente</button>
+						</fieldset>
 					</template>
 				</UModal>
 
@@ -1015,61 +1029,7 @@
 				</UModal>
 			</div>
 
-			<div class="print-only print-sheet">
-				<header class="print-header">
-					<div class="print-header-text">
-						<h1>{{ songStore.name || 'Partitura' }}</h1>
-						<p>BPM {{ songStore.bpm }} · {{ PRINT_BARS_PER_LINE }} compases por línea</p>
-					</div>
-					<div
-						v-if="printQrDataUrl && printShareUrl"
-						class="print-share"
-					>
-						<img
-							:src="printQrDataUrl"
-							alt="Código QR con el enlace a la composición"
-							class="print-qr"
-						>
-						<p class="print-share-url">{{ printShareUrl }}</p>
-					</div>
-				</header>
-
-				<section
-					v-for="block in printableArrangement"
-					:key="block.key"
-					class="print-block"
-				>
-					<h2>{{ block.title }}</h2>
-
-					<article
-						v-for="instrument in block.section.instruments"
-						:key="`${block.key}:${instrument.id}`"
-						class="print-instrument"
-					>
-						<h3>{{ instrument.alias }}</h3>
-						<div
-							v-for="(line, lineIndex) in getPrintableInstrumentLines(instrument.noteLines, block.repeats)"
-							:key="`${block.key}:${instrument.id}:line-${lineIndex}`"
-							class="print-line"
-							:style="{ gridTemplateColumns: `repeat(${line.length}, minmax(0, 1fr))` }"
-						>
-							<div
-								v-for="(group, groupIndex) in line"
-								:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}`"
-								class="print-group"
-							>
-								<span
-									v-for="(note, noteIndex) in group"
-									:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}:note-${noteIndex}`"
-									class="print-note"
-								>
-									{{ formatPrintableNote(instrument.type, note) }}
-								</span>
-							</div>
-						</div>
-					</article>
-				</section>
-			</div>
+			<ScorePrintSheet v-if="printing" :print-share-url="printShareUrl" :print-qr-data-url="printQrDataUrl" />
 		</template>
 
 	</div>
@@ -1079,16 +1039,16 @@
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { renderSVG as renderQrSvg } from 'uqr';
-import { useTemplateRefsList } from '@vueuse/core';
 import type { SongSection } from '#build/components';
 import { dragAndDrop } from '@formkit/drag-and-drop/vue';
-import type { Note, Section } from '@/stores/songStore';
+import type { Section } from '@/stores/songStore';
 import { buildCompositionFromLegacySong, MAX_ARRANGEMENT_ITEM_REPEATS, normalizeArrangementItemRepeats, normalizeCompositionData } from '@/utils/composition';
 import { createId } from '@/utils/id';
 import { useAudioExporter } from '@/composables/useAudioExporter';
 import {
 	assertCanRenderCompositionAudio,
-	buildCompositionAudio,
+	prepareScore,
+	preloadScoreSamples,
 	CompositionAudioRenderLimitError,
 	getSectionDurationMs,
 	normalizeCompositionAudioRepeats
@@ -1099,6 +1059,7 @@ import {
 	getSharedAudioContext,
 	unlockAudioContext
 } from '@/utils/browserAudio';
+import { startScorePlayback } from '@/utils/scorePlayback'
 import { emitAudioDebug, type AudioDebugEntry, isAudioDebugEnabled, onAudioDebug } from '@/utils/audioDebug';
 
 type MobilePanel = 'library' | 'composition' | 'editor'
@@ -1116,7 +1077,7 @@ definePageMeta({
 })
 
 let playing = ref(false);
-let sectionsRefs = useTemplateRefsList<InstanceType<typeof SongSection>>()
+const sectionView = ref<InstanceType<typeof SongSection> | null>(null)
 type ShareVisibility = 'private' | 'public' | 'password'
 const showSettingsModal = ref(false)
 const showConfirmModal = ref(false)
@@ -1161,15 +1122,13 @@ const loadedDateUpdated = ref<string | null>(null)
 const shareDraftHash = ref<string | null>(null)
 let shouldNotifyNewPartiture = false
 let playbackAudioContext: AudioContext | null = null
-let playbackSource: AudioBufferSourceNode | null = null
+let playbackSource: ReturnType<typeof startScorePlayback> | null = null
 let playbackStartedAtSec = 0
 let playbackDurationMs = 0
 let playbackAnimationFrame = 0
 let playbackRunId = 0
 let playbackBlocks: PlaybackBlock[] = []
 let activePlaybackBlockKey = ''
-let playbackAudioBufferCacheKey = ''
-let playbackAudioBufferCache: AudioBuffer | null = null
 const audioDebugEnabled = ref(false)
 const audioDebugEntries = ref<AudioDebugEntry[]>([])
 let stopAudioDebugListener: (() => void) | null = null
@@ -1195,7 +1154,10 @@ const activeSidebarPanel = computed<MobileSidebarPanel>(() => {
 const displaySections = computed(() => songStore.resolvedSections)
 const compositionRef = ref<HTMLElement | undefined>(undefined)
 const sectionLibraryRef = ref<HTMLElement | undefined>(undefined)
-const PRINT_BARS_PER_LINE = 4
+const printing = ref(false)
+function preparePrint() { printing.value = true }
+function endPrint() { printing.value = false }
+
 const printShareUrl = ref<string | undefined>(undefined)
 const printQrDataUrl = ref<string | undefined>(undefined)
 
@@ -1235,39 +1197,6 @@ const saveTooltip = computed(() => {
 	}
 
 	return 'Hay cambios sin guardar'
-})
-
-const printableArrangement = computed(() => {
-	const sectionById = new Map(songStore.sectionLibrary.map((section) => [section.id, section]))
-	const blocks: { key: string, title: string, section: Section, repeats: number }[] = []
-
-	for (const item of songStore.arrangement) {
-		const section = sectionById.get(item.sectionId)
-		if (!section) {
-			continue
-		}
-
-		const repeats = normalizeArrangementItemRepeats(item.repeats)
-		blocks.push({
-			key: item.id,
-			title: section.name,
-			section,
-			repeats
-		})
-	}
-
-	if (blocks.length === 0) {
-		for (const section of songStore.sectionLibrary) {
-			blocks.push({
-				key: section.id,
-				title: section.name,
-				section,
-				repeats: 1
-			})
-		}
-	}
-
-	return blocks
 })
 
 const sectionUsageCountById = computed(() => {
@@ -1766,50 +1695,6 @@ function updateResponsiveMode() {
 	}
 }
 
-function splitInChunks<T>(items: T[], size: number): T[][] {
-	const chunkSize = Math.max(1, Math.floor(size || 1))
-	const chunks: T[][] = []
-
-	for (let index = 0; index < items.length; index += chunkSize) {
-		chunks.push(items.slice(index, index + chunkSize))
-	}
-
-	return chunks
-}
-
-function getPrintableInstrumentLines(noteLines: Note[][][], repeats = 1): Note[][][] {
-	const baseGroups = noteLines.flatMap((line) => line.map((group) => [...group]))
-	const normalizedRepeats = normalizeArrangementItemRepeats(Number(repeats))
-	const groups: Note[][] = []
-
-	for (let repeatIndex = 0; repeatIndex < normalizedRepeats; repeatIndex++) {
-		for (const group of baseGroups) {
-			groups.push([...group])
-		}
-	}
-
-	return splitInChunks(groups, PRINT_BARS_PER_LINE)
-}
-
-function getInstrumentSymbol(instrumentType: number, note: number): string {
-	const instrument = songStore.instruments[instrumentType]
-	const symbol = instrument?.possibleNotes[note]?.printSymbol
-
-	if (!symbol) {
-		return '·'
-	}
-
-	return symbol
-}
-
-function formatPrintableNote(instrumentType: number, note: Note): string {
-	if (Array.isArray(note)) {
-		return note.map((value) => getInstrumentSymbol(instrumentType, value)).join('/')
-	}
-
-	return getInstrumentSymbol(instrumentType, note)
-}
-
 async function printCompositionPdf() {
 	if (typeof window === 'undefined') {
 		return
@@ -1825,6 +1710,7 @@ async function printCompositionPdf() {
 		printShareUrl.value = undefined
 	}
 
+	preparePrint()
 	await nextTick()
 
 	const previousTitle = document.title
@@ -1897,6 +1783,7 @@ let clearNotes = async () => {
 		for (const section of songStore.sectionLibrary) {
 			for (const instrument of section.instruments) {
 
+				delete instrument.sticking
 				for (const noteLineIndex in instrument.noteLines) {
 					for (const noteIndex in instrument.noteLines[noteLineIndex]) {
 						instrument.noteLines[noteLineIndex][noteIndex] = instrument.noteLines[noteLineIndex][noteIndex].map(() => 0);
@@ -1943,44 +1830,6 @@ function createPlaybackBlocks() {
 	return blocks
 }
 
-function getPlaybackCacheKey() {
-	return JSON.stringify({
-		bpm: songStore.bpm,
-		sectionLibrary: songStore.sectionLibrary,
-		arrangement: songStore.arrangement
-	})
-}
-
-async function getPlaybackAudioBuffer(decodeAudioContext?: AudioContext) {
-	const cacheKey = getPlaybackCacheKey()
-	if (playbackAudioBufferCache && playbackAudioBufferCacheKey === cacheKey) {
-		emitAudioDebug('canvas', 'audio buffer cache hit', {
-			duration: playbackAudioBufferCache.duration,
-			length: playbackAudioBufferCache.length,
-			sampleRate: playbackAudioBufferCache.sampleRate
-		})
-		return playbackAudioBufferCache
-	}
-
-	const startTime = performance.now()
-	emitAudioDebug('canvas', 'building audio buffer', {
-		arrangementItems: songStore.arrangement.length,
-		sections: songStore.sectionLibrary.length,
-		bpm: songStore.bpm,
-		sharedDecodeContext: Boolean(decodeAudioContext)
-	})
-	const audioBuffer = await buildCompositionAudio(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore, { decodeAudioContext })
-	emitAudioDebug('canvas', 'audio buffer built', {
-		duration: audioBuffer.duration,
-		length: audioBuffer.length,
-		sampleRate: audioBuffer.sampleRate,
-		elapsedMs: Math.round(performance.now() - startTime)
-	})
-	playbackAudioBufferCache = audioBuffer
-	playbackAudioBufferCacheKey = cacheKey
-	return audioBuffer
-}
-
 function ensurePlaybackAudioContext() {
 	if (playbackAudioContext) {
 		return playbackAudioContext
@@ -1990,26 +1839,9 @@ function ensurePlaybackAudioContext() {
 	return playbackAudioContext
 }
 
-function stopPlaybackSource(stopAudio = true) {
-	if (!playbackSource) {
-		return
-	}
-
-	const source = playbackSource
+function stopPlaybackSource() {
+	playbackSource?.stop()
 	playbackSource = null
-	source.onended = null
-
-	if (stopAudio) {
-		try {
-			source.stop()
-		} catch {
-		}
-	}
-
-	try {
-		source.disconnect()
-	} catch {
-	}
 }
 
 function cancelPlaybackAnimationFrame() {
@@ -2022,9 +1854,7 @@ function cancelPlaybackAnimationFrame() {
 }
 
 function clearPlaybackHighlights() {
-	for (const sectionRef of sectionsRefs.value) {
-		sectionRef.clearPlaybackHighlights()
-	}
+	sectionView.value?.clearPlaybackHighlights()
 }
 
 function findPlaybackBlock(playheadMs: number) {
@@ -2076,16 +1906,14 @@ function syncPlaybackVisuals(playheadMs: number) {
 		focusActiveArrangementItem(activeBlock.arrangementItemId)
 	}
 
-	const sectionRef = sectionsRefs.value.find((item) => item.idSection() === activeBlock.sectionId)
-	if (!sectionRef) {
-		emitAudioDebug('canvas', 'section ref not found for active block', { sectionId: activeBlock.sectionId })
+	if (sectionView.value?.idSection() === activeBlock.sectionId) {
+		sectionView.value.syncPlaybackTime(playheadMs - activeBlock.startMs, effectiveHorizontalView.value)
 	}
-	sectionRef?.syncPlaybackTime(playheadMs - activeBlock.startMs, effectiveHorizontalView.value)
 }
 
-function finishPlayback(stopAudio = false) {
+function finishPlayback() {
 	cancelPlaybackAnimationFrame()
-	stopPlaybackSource(stopAudio)
+	stopPlaybackSource()
 	playing.value = false
 	songStore.playing = false
 	activePlaybackBlockKey = ''
@@ -2100,13 +1928,7 @@ function runPlaybackFrame(runId: number) {
 
 	const elapsedMs = playbackAudioContext ? Math.max(0, (playbackAudioContext.currentTime - playbackStartedAtSec) * 1000) : 0
 
-	if (!songStore.repeat && elapsedMs >= playbackDurationMs) {
-		syncPlaybackVisuals(playbackDurationMs - 0.001)
-		finishPlayback(true)
-		return
-	}
-
-	const playheadMs = songStore.repeat ? elapsedMs % playbackDurationMs : Math.min(elapsedMs, playbackDurationMs)
+	const playheadMs = elapsedMs % playbackDurationMs
 	if (playbackDebugFrameCount < 5) {
 		playbackDebugFrameCount++
 		emitAudioDebug('canvas', 'playback frame', {
@@ -2135,27 +1957,18 @@ async function startPlaybackWithWebAudio(runId: number) {
 	if (audioContext.state !== 'running') {
 		throw new Error(`AudioContext did not start: ${audioContext.state}`)
 	}
-	const audioBuffer = await getPlaybackAudioBuffer(audioContext)
+	const score = await prepareScore(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore)
 
 	if (runId !== playbackRunId || !playing.value) {
 		emitAudioDebug('canvas', 'web audio start aborted after buffer', { runId, playbackRunId, playing: playing.value })
 		return
 	}
 
-	const source = audioContext.createBufferSource()
-	source.buffer = audioBuffer
-	source.loop = songStore.repeat
-	source.connect(audioContext.destination)
-	source.onended = () => {
-		if (!songStore.repeat && runId === playbackRunId) {
-			finishPlayback(false)
-		}
-	}
-
-	playbackSource = source
-	playbackStartedAtSec = audioContext.currentTime + 0.02
+	playbackSource = startScorePlayback(audioContext, score, songStore.repeat, () => {
+		if (runId === playbackRunId) finishPlayback()
+	})
+	playbackStartedAtSec = playbackSource.downbeat
 	syncPlaybackVisuals(0)
-	source.start(playbackStartedAtSec)
 	emitAudioDebug('canvas', 'web audio source started', { startAt: playbackStartedAtSec, ...getAudioContextDiagnostics(audioContext) })
 	playbackDebugFrameCount = 0
 	playbackAnimationFrame = requestAnimationFrame(() => runPlaybackFrame(runId))
@@ -2198,7 +2011,7 @@ async function play() {
 
 	if (playbackDurationMs <= 0) {
 		emitAudioDebug('canvas', 'playback has no duration')
-		finishPlayback(true)
+		finishPlayback()
 		return
 	}
 
@@ -2209,7 +2022,7 @@ async function play() {
 		emitAudioDebug('canvas', 'playback error', { message: error instanceof Error ? error.message : String(error) })
 
 		if (runId === playbackRunId) {
-			finishPlayback(true)
+			finishPlayback()
 			toast.add({
 				title: 'Error al reproducir la composición',
 				description: error instanceof Error ? error.message : undefined,
@@ -2224,14 +2037,12 @@ function pause(fullPause = true) {
 	playing.value = false
 	songStore.playing = false
 	cancelPlaybackAnimationFrame()
-	stopPlaybackSource(fullPause)
+	stopPlaybackSource()
 	activePlaybackBlockKey = ''
 	activeArrangementItemId.value = ''
 
 	if (fullPause) {
-		for (const sectionRef of sectionsRefs.value) {
-			sectionRef.pause()
-		}
+		sectionView.value?.pause()
 	}
 }
 
@@ -2567,6 +2378,7 @@ async function initializeCanvasRouteInternal(canvasRoute: CanvasRouteState) {
 		return
 	}
 
+	void preloadScoreSamples(songStore.sectionLibrary, songStore)
 	initializeSelectionState()
 	markCurrentSongAsPersisted()
 	await maybeOfferDraftRecovery()
@@ -2900,6 +2712,8 @@ onMounted(async () => {
 	window.addEventListener('resize', updateResponsiveMode)
 	window.addEventListener('orientationchange', updateResponsiveMode)
 	window.addEventListener('beforeunload', handleBeforeUnload)
+	window.addEventListener('beforeprint', preparePrint)
+	window.addEventListener('afterprint', endPrint)
 
 	drafts.start()
 
@@ -2933,155 +2747,10 @@ onBeforeUnmount(() => {
 	window.removeEventListener('resize', updateResponsiveMode)
 	window.removeEventListener('orientationchange', updateResponsiveMode)
 	window.removeEventListener('beforeunload', handleBeforeUnload)
+	window.removeEventListener('beforeprint', preparePrint)
+	window.removeEventListener('afterprint', endPrint)
 })
 
 
 
 </script>
-
-<style>
-.print-only {
-	display: none;
-}
-
-.print-sheet {
-	padding: 0;
-	color: #111;
-	font-family: 'Times New Roman', Times, serif;
-	max-width: 100%;
-}
-
-.print-header {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 12px;
-	margin-bottom: 14px;
-	padding: 0 0 10px;
-	border-bottom: 3px double #111;
-}
-
-.print-header-text {
-	flex: 1;
-	min-width: 0;
-}
-
-.print-header-text h1 {
-	margin: 0;
-	font-size: 24px;
-	font-weight: 700;
-}
-
-.print-header-text p {
-	margin: 6px 0 0;
-	font-size: 13px;
-}
-
-.print-share {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	flex-shrink: 0;
-	gap: 4px;
-}
-
-.print-qr {
-	width: 64px;
-	height: 64px;
-}
-
-.print-share-url {
-	margin: 0;
-	max-width: 90px;
-	font-size: 8px;
-	text-align: right;
-	word-break: break-all;
-	color: #333;
-}
-
-.print-block {
-	margin-top: 16px;
-	padding-top: 6px;
-	border-top: 1px solid #d8d8d8;
-}
-
-.print-block h2 {
-	margin: 0 0 10px;
-	font-size: 16px;
-	font-weight: 700;
-	break-after: avoid;
-}
-
-.print-instrument {
-	margin-bottom: 12px;
-}
-
-.print-instrument h3 {
-	margin: 0 0 5px;
-	font-size: 14px;
-	font-weight: 700;
-	break-after: avoid;
-}
-
-.print-line {
-	display: grid;
-	gap: 8px;
-	margin-bottom: 8px;
-	break-inside: avoid;
-}
-
-.print-group {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(16px, 1fr));
-	gap: 0;
-	padding: 0;
-	border: 1px solid #111;
-	min-height: 30px;
-	background: #fff;
-}
-
-.print-note {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 12px;
-	font-weight: 700;
-	line-height: 1;
-	padding: 4px 2px;
-	border-right: 1px solid #d2d2d2;
-}
-
-.print-note:last-child {
-	border-right: 0;
-}
-
-@media print {
-	@page {
-		size: A4 portrait;
-		margin: 0;
-	}
-
-	body {
-		background: #fff;
-	}
-
-	main {
-		padding: 0 !important;
-	}
-
-	.screen-only {
-		display: none !important;
-	}
-
-	.print-only {
-		display: block !important;
-	}
-
-	.print-sheet {
-		padding: 10mm;
-		box-sizing: border-box;
-		box-decoration-break: clone;
-		-webkit-box-decoration-break: clone;
-	}
-}
-</style>

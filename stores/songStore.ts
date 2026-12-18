@@ -1,3 +1,4 @@
+import type { Sticking } from "@/utils/sticking"
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { buildArrangementFromLibrary, buildLegacySongFromComposition } from '@/utils/composition'
@@ -70,7 +71,24 @@ export const useSongStore = defineStore('song', () => {
 
 	const user = ref<DirectusUser | undefined>(undefined)
 
+	const flamVolume = ref(40)
+	const flamDelay = ref(25)
 	const noteSpacing = ref(DEFAULT_NOTE_SPACING)
+
+	function initFlamSettings() {
+		for (const [key, setting, max] of [
+			['mestrejs:flamVolume', flamVolume, 100],
+			['mestrejs:flamDelay', flamDelay, 60]
+		] as const) {
+			try {
+				const value = Number(localStorage.getItem(key))
+				if (Number.isInteger(value) && value >= 5 && value <= max) setting.value = value
+			} catch { /* El navegador puede bloquear el almacenamiento. */ }
+			watch(setting, value => {
+				try { localStorage.setItem(key, String(value)) } catch { /* Solo durante esta sesión. */ }
+			})
+		}
+	}
 
 	function initNoteSpacing() {
 		return watch(() => user.value?.id, (userId, _, onCleanup) => {
@@ -314,7 +332,10 @@ export const useSongStore = defineStore('song', () => {
 		name,
 		showNote,
 		horizontalView,
+		flamVolume,
+		flamDelay,
 		noteSpacing,
+		initFlamSettings,
 		initNoteSpacing,
 		beats,
 		sectionLibrary,
@@ -363,6 +384,7 @@ export interface Instrument {
 	lines: number;
 	vol: number;
 	noteLines: Note[][][]
+	sticking?: Record<string, Sticking>
 }
 
 export type Note = number[] | number;

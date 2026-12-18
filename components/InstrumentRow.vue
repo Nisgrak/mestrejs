@@ -45,6 +45,11 @@
 					aria-label="Quitar fila"
 				/>
 			</UTooltip>
+			<UButton
+				:variant="editing ? 'solid' : 'soft'"
+				:aria-pressed="editing"
+				@click="() => { editing = !editing }"
+			>{{ editing ? 'Listo' : 'Digitación' }}</UButton>
 			<UDropdownMenu
 				:items="[
 					{ label: 'Volumen', icon: 'i-lucide-volume-2', onSelect: () => showVolumeModal = true },
@@ -61,34 +66,53 @@
 				/>
 			</UDropdownMenu>
 		</div>
-		<div
-			class="w-full gap-10px"
-			ref="notesScrollContainerRef"
-			@scroll.passive="onNotesScroll"
-			:class="{ 'grid grid-cols-1': !horizontalView, 'relative z-20 flex flex-nowrap overflow-x-auto md:overflow-visible': horizontalView }"
-		>
+		<div class="min-w-0">
+			<StickingEditor
+				v-if="editing"
+				class="mb-2"
+				:hits="hits"
+				:selected="activeHit"
+				:value="instrument.sticking?.[activeHit]"
+				@select="selected = $event"
+				:can-invert="!!instrument.sticking"
+				@change="changeHand"
+				@alternate="emit('update:instrument', alternateHands(instrument))"
+				@invert="emit('update:instrument', invertHands(instrument))"
+			/>
 			<div
-				v-for="(noteLine, indexRow) in instrument.noteLines"
-				:key="indexRow"
-				:class="[numOfGroupsClass, horizontalView ? 'flex shrink-0 flex-nowrap' : 'grid w-full grid-cols-1 justify-items-center']"
-				:style="{ gap: `${songStore.noteSpacing}px` }"
+				class="w-full gap-10px"
+				ref="notesScrollContainerRef"
+				@scroll.passive="onNotesScroll"
+				:class="{ 'grid grid-cols-1': !horizontalView, 'relative z-20 flex flex-nowrap overflow-x-auto md:overflow-visible': horizontalView }"
 			>
 				<div
-					v-for="(group, indexGroup) in noteLine"
-					:key="indexGroup"
-					class="stack flex shrink-0 justify-center"
-					:class="{ 'line-start-group': indexGroup === 0 }"
-					:style="{ width: `${beat.beatsPerBar * 49}px` }"
+					v-for="(noteLine, indexRow) in instrument.noteLines"
+					:key="indexRow"
+					:class="[numOfGroupsClass, horizontalView ? 'flex shrink-0 flex-nowrap' : 'grid w-full grid-cols-1 justify-items-center']"
+					:style="{ gap: `${songStore.noteSpacing}px` }"
 				>
-					<Note
-						v-for="(note, indexNote) in group"
-						:key="indexNote"
-						:ref="notesRefs.set"
-						:note="note"
-						:index="(0 / beat.beatsPerBar) * (beat.name === '6/8' ? 2 : 1)"
-						:instrument-index="instrument.type"
-						@update:note="updateInstrument(indexRow, indexGroup, indexNote, $event)"
-					/>
+					<div
+						v-for="(group, indexGroup) in noteLine"
+						:key="indexGroup"
+						class="stack flex shrink-0 justify-center"
+						:class="{ 'line-start-group': indexGroup === 0 }"
+						:style="{ width: `${beat.beatsPerBar * 49}px` }"
+					>
+						<Note
+							v-for="(note, indexNote) in group"
+							:key="indexNote"
+							:ref="notesRefs.set"
+							:note="note"
+							:editing="editing"
+							:sticking="instrument.sticking"
+							:position="`${indexRow}:${indexGroup}:${indexNote}:`"
+							:selected="activeHit"
+							@select="selected = $event"
+							:index="(0 / beat.beatsPerBar) * (beat.name === '6/8' ? 2 : 1)"
+							:instrument-index="instrument.type"
+							@update:note="updateInstrument(indexRow, indexGroup, indexNote, $event)"
+						/>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -129,7 +153,7 @@
 				<div class="mt-4 flex justify-end">
 					<UButton
 						color="primary"
-						@click="showDialogNotes = false"
+						@click="() => { showDialogNotes = false }"
 					>OK</UButton>
 				</div>
 			</template>
@@ -147,7 +171,7 @@
 						<UButton
 							color="neutral"
 							variant="ghost"
-							@click="showDeleteInstrumentModal = false"
+							@click="() => { showDeleteInstrumentModal = false }"
 						>Cancelar</UButton>
 						<UButton
 							color="error"
@@ -192,6 +216,7 @@
 <script setup lang="ts">
 import { type Beat, type Instrument } from '../stores/songStore'
 import { computed, nextTick, onBeforeUnmount, onMounted, type CSSProperties, type PropType, ref, watch } from 'vue'
+import { alternateHands, invertHands, hitKeys, pruneSticking, type Sticking } from '../utils/sticking'
 import Note from './NoteBox.vue'
 import { useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
@@ -216,6 +241,19 @@ const props = defineProps({
 		required: true
 	}
 })
+
+const editing = ref(false)
+const selected = ref('')
+const hits = computed(() => editing.value ? hitKeys(props.instrument) : [])
+const activeHit = computed(() => hits.value.includes(selected.value) ? selected.value : hits.value[0] ?? '')
+
+function changeHand(value?: Sticking) {
+	if (!activeHit.value) return
+	const instrument = { ...props.instrument, sticking: { ...props.instrument.sticking } }
+	if (value) instrument.sticking[activeHit.value] = value
+	else delete instrument.sticking[activeHit.value]
+	emit('update:instrument', pruneSticking(instrument))
+}
 
 let askDelete = () => {
 	showDeleteInstrumentModal.value = true
@@ -269,7 +307,7 @@ let addRow = () => {
 let removeRow = () => {
 	let temp = props.instrument.noteLines
 	temp.pop()
-	emit('update:instrument', { ...props.instrument, noteLines: temp })
+	emit('update:instrument', pruneSticking({ ...props.instrument, noteLines: temp }))
 }
 
 let beatsPerRow = computed(() => props.beat.beatsPerBar * props.beat.numOfGroups)
@@ -286,10 +324,10 @@ let getStartNote = (indexRow: number, indexGroup: number) => {
 	return (indexRow - 1) * beatsPerRow.value + props.beat.beatsPerBar * indexGroup
 }
 
-function updateInstrument(indexRow: number, indexGroup: number, indexNote: number, newNote: number) {
+function updateInstrument(indexRow: number, indexGroup: number, indexNote: number, newNote: number | number[]) {
 	let temp = props.instrument.noteLines
 	temp[indexRow][indexGroup][indexNote] = newNote
-	emit('update:instrument', Object.assign(props.instrument, { noteLines: temp }))
+	emit('update:instrument', pruneSticking(props.instrument))
 }
 
 function onVolumeInput(value: number | number[] | undefined) {
@@ -319,7 +357,7 @@ function resizeGroup(index: number, indexGroup: number, event: Event) {
 		group.splice(value, group.length - value)
 	}
 
-	emit('update:instrument', Object.assign(props.instrument, { noteLines: props.instrument.noteLines }))
+	emit('update:instrument', pruneSticking(props.instrument))
 }
 
 function onNotesScroll() {

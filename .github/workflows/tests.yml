@@ -1,0 +1,44 @@
+name: Pruebas
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: |
+          pnpm exec vue-tsc --noEmit
+          pnpm test:coverage
+          pnpm exec playwright install --with-deps chromium firefox webkit
+          sudo apt-get install -y pulseaudio poppler-utils
+          pulseaudio --start --load=module-null-sink --exit-idle-time=-1
+      - if: runner.os == 'macOS'
+        run: pnpm exec playwright install webkit
+      - run: pnpm build
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright test
+      - if: runner.os == 'macOS'
+        run: pnpm exec playwright test --project=webkit --project=iphone
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: informes-${{ runner.os }}
+          path: |
+            coverage/
+            playwright-report/
+            test-results/
+          retention-days: 7

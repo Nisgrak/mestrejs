@@ -24,7 +24,7 @@
 			<div class="grid gap-3">
 				<UInput v-model="resetPasswordEmail" label="Email" autocomplete="email" />
 				<div class="flex justify-end gap-2">
-					<UButton color="neutral" variant="ghost" @click="showResetPasswordModal = false">Cancelar</UButton>
+					<UButton color="neutral" variant="ghost" @click="() => { showResetPasswordModal = false }">Cancelar</UButton>
 					<UButton color="primary" @click="sendResetPasswordEmail">Enviar</UButton>
 				</div>
 			</div>

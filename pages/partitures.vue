@@ -190,7 +190,7 @@
 						<UButton
 							color="neutral"
 							variant="ghost"
-							@click="showDeleteModal = false"
+							@click="() => { showDeleteModal = false }"
 						>Cancelar</UButton>
 						<UButton
 							color="error"
