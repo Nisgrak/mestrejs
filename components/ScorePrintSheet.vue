@@ -78,6 +78,13 @@ function getPrintableInstrumentLines(instrument: Instrument, repeats = 1) {
 	return splitInChunks(groups, PRINT_BARS_PER_LINE)
 }
 
+// Cells share the group width evenly: shrink the type once the widest cell would no longer fit.
+function isDenseGroup(group: { symbol: string }[][], fingered: boolean) {
+	const widest = Math.max(...group.map(note =>
+		note.reduce((width, hit) => width + hit.symbol.length, fingered ? 0 : note.length - 1)))
+	return widest * group.length > 20
+}
+
 function getInstrumentSymbol(instrumentType: number, note: number): string {
 	const instrument = songStore.instruments[instrumentType]
 	const symbol = instrument?.possibleNotes[note]?.printSymbol
@@ -137,6 +144,8 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 						v-for="(group, groupIndex) in line"
 						:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}`"
 						class="print-group"
+						:class="{ 'print-dense': isDenseGroup(group, !!instrument.sticking) }"
+						:style="{ gridTemplateColumns: `repeat(${group.length}, minmax(0, 1fr))` }"
 					>
 						<span
 							v-for="(note, noteIndex) in group"
@@ -252,7 +261,6 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 
 .print-group {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(16px, 1fr));
 	gap: 0;
 	padding: 0;
 	border: 1px solid #111;
@@ -262,6 +270,7 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 
 .print-note {
 	display: inline-flex;
+	min-width: 0;
 	align-items: center;
 	justify-content: center;
 	font-size: 12px;
@@ -278,13 +287,12 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 }
 
 .print-manoteo {
-	flex-wrap: wrap;
 	padding-inline: 0;
-	row-gap: 3px;
 }
 
 .print-manoteo .print-hit {
 	white-space: nowrap;
+	min-width: 0;
 	font-size: 10px;
 }
 
@@ -294,17 +302,35 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 }
 
 .print-fingered {
-	flex-wrap: wrap;
-	gap: 4px 0;
 	padding-inline: 0;
 }
 
+/* Subdivided strokes share the cell instead of wrapping, so every line keeps its height. */
 .print-fingered .print-hit {
-	flex: 1 0 15px;
+	flex: 1 1 0;
+	min-width: 0;
 }
 
 .print-fingered .print-hit + .print-hit {
 	border-left: 1px dotted #999;
+}
+
+.print-group:has(.print-fingered) {
+	min-height: 36px;
+}
+
+.print-dense .print-note {
+	font-size: 9px;
+	letter-spacing: -.04em;
+}
+
+.print-dense .print-hit, .print-dense .print-hit small {
+	font-size: 8px;
+}
+
+.print-dense .print-manoteo {
+	flex-wrap: wrap;
+	padding-block: 0;
 }
 
 .print-note:last-child {
