@@ -864,3 +864,40 @@ test('los modos de Golpes y Digitación explican qué hacen y la paleta solo apa
 	await page.getByRole('button', {name:'Entendido'}).click()
 	await expect(page.locator('.pulse-lens')).toHaveCount(0)
 })
+
+test('el audio interrumpido por iOS no bloquea la reproducción al volver', { tag: '@mobile' }, async ({ page }) => {
+	const button = await openScore(page, [2])
+	await page.evaluate(() => {
+		const create = AudioContext.prototype.createBufferSource
+		AudioContext.prototype.createBufferSource = function () {
+			Object.assign(window, { playbackContext: this })
+			return create.call(this)
+		}
+	})
+	type Audio = Window & typeof globalThis & { playbackContext: AudioContext, interrupted?: AudioContext }
+	// Simula iOS: el contexto queda 'interrupted' y resume() no se resuelve nunca.
+	const interrupt = () => page.evaluate(() => {
+		const audio = window as Audio
+		const context = audio.playbackContext
+		audio.interrupted = context
+		Object.defineProperty(context, 'state', { configurable: true, get: () => 'interrupted' })
+		context.resume = () => new Promise(() => {})
+	})
+
+	// Con la canción sonando, al volver a la página sin poder reanudar, el botón vuelve a «Reproducir».
+	await button('Reproducir canción').click()
+	await page.waitForFunction(() => 'playbackContext' in window)
+	await expect(button('Pausar reproducción')).toBeVisible()
+	await interrupt()
+	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+	await expect(button('Reproducir canción')).toBeVisible({ timeout: 5000 })
+
+	// La siguiente reproducción sustituye el contexto bloqueado por uno nuevo y suena.
+	await button('Reproducir canción').click()
+	await expect(button('Pausar reproducción')).toBeVisible()
+	await expect.poll(() => page.evaluate(() => {
+		const audio = window as Audio
+		return audio.playbackContext !== audio.interrupted && audio.playbackContext.state === 'running'
+	}), { timeout: 5000 }).toBe(true)
+	await button('Pausar reproducción').click()
+})

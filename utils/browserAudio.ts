@@ -129,12 +129,9 @@ export async function unlockAudioContext(audioContext: AudioContext): Promise<We
 	const currentTimeBefore = audioContext.currentTime
 	let resumeError: string | undefined
 
-	if (audioContext.state === 'suspended') {
-		try {
-			await audioContext.resume()
-		} catch (error) {
-			resumeError = error instanceof Error ? error.message : String(error)
-		}
+	// iOS deja el contexto en 'interrupted' (no 'suspended') al volver de otra app o al bloquear la pantalla.
+	if (isStopped(audioContext)) {
+		resumeError = await resumeWithin(audioContext)
 	}
 
 	const buffer = audioContext.createBuffer(1, 1, audioContext.sampleRate)
@@ -159,5 +156,60 @@ export async function unlockAudioContext(audioContext: AudioContext): Promise<We
 		baseLatency: audioContext.baseLatency,
 		outputLatency: latencyContext.outputLatency,
 		resumeError
+	}
+}
+
+function isStopped(audioContext: AudioContext) {
+	const state: string = audioContext.state
+	return state !== 'running' && state !== 'closed'
+}
+
+// resume() puede no resolverse nunca en iOS tras una interrupción: no esperamos más de lo razonable.
+async function resumeWithin(audioContext: AudioContext, ms = 1500): Promise<string | undefined> {
+	try {
+		await Promise.race([audioContext.resume(), new Promise(resolve => setTimeout(resolve, ms))])
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error)
+	}
+}
+
+/**
+ * Devuelve un contexto de audio sonando. Si el compartido no se deja reanudar
+ * (iOS tras una interrupción larga), lo sustituye por uno nuevo.
+ */
+export async function startAudioContext() {
+	let context = getSharedAudioContext()
+	if (!context) throw new Error('AudioContext is not available')
+	let unlock = await unlockAudioContext(context)
+	if (context.state !== 'running') {
+		try {
+			await context.close()
+		} catch {
+		}
+		sharedAudioContext = null
+		context = getSharedAudioContext()
+		if (!context) throw new Error('AudioContext is not available')
+		unlock = await unlockAudioContext(context)
+	}
+	return { context, unlock }
+}
+
+/**
+ * Al volver a la página con la reproducción en marcha, intenta reanudar el audio.
+ * Si el sistema no lo permite, detiene la reproducción para que el botón vuelva a «Reproducir».
+ */
+export function watchAudioReturn(getContext: () => AudioContext | null, isPlaying: () => boolean, stop: () => void) {
+	if (typeof document === 'undefined') return () => {}
+	const check = async () => {
+		const context = getContext()
+		if (document.visibilityState !== 'visible' || !context || !isPlaying() || !isStopped(context)) return
+		await resumeWithin(context, 1000)
+		if (isPlaying() && context.state !== 'running') stop()
+	}
+	document.addEventListener('visibilitychange', check)
+	window.addEventListener('pageshow', check)
+	return () => {
+		document.removeEventListener('visibilitychange', check)
+		window.removeEventListener('pageshow', check)
 	}
 }

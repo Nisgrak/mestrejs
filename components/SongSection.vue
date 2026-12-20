@@ -168,8 +168,8 @@ import { prepareScore } from '@/utils/compositionAudio';
 import {
 	configurePlaybackAudioSession,
 	getAudioContextDiagnostics,
-	getSharedAudioContext,
-	unlockAudioContext
+	startAudioContext,
+	watchAudioReturn
 } from '@/utils/browserAudio';
 import { mixerLevels, startScorePlayback } from '@/utils/scorePlayback'
 import { emitAudioDebug } from '@/utils/audioDebug';
@@ -454,15 +454,6 @@ function clearPlaybackHighlights() {
 }
 
 
-function ensureSectionAudioContext() {
-	if (sectionAudioContext) {
-		return sectionAudioContext
-	}
-
-	sectionAudioContext = getSharedAudioContext()
-	return sectionAudioContext
-}
-
 function stopSectionPlaybackSource() {
 	sectionPlaybackSource?.stop()
 	sectionPlaybackSource = null
@@ -510,14 +501,10 @@ function runSectionPlaybackFrame(runId: number) {
 async function startSectionPlaybackWithWebAudio(runId: number) {
 	emitAudioDebug('section', 'web audio playback start', { sectionId: props.section.id })
 	emitAudioDebug('section', 'audio session playback request', { sectionId: props.section.id, ...configurePlaybackAudioSession() })
-	const audioContext = ensureSectionAudioContext()
-	if (!audioContext) {
-		throw new Error('AudioContext is not available')
-	}
-
+	emitAudioDebug('section', 'web audio unlock begin', { sectionId: props.section.id })
+	const { context: audioContext, unlock: unlockResult } = await startAudioContext()
+	sectionAudioContext = audioContext
 	audioContext.onstatechange = () => emitAudioDebug('section', 'web audio state changed', { sectionId: props.section.id, ...getAudioContextDiagnostics(audioContext) })
-	emitAudioDebug('section', 'web audio unlock begin', { sectionId: props.section.id, ...getAudioContextDiagnostics(audioContext) })
-	const unlockResult = await unlockAudioContext(audioContext)
 	emitAudioDebug('section', 'web audio unlock result', { sectionId: props.section.id, ...unlockResult })
 	if (audioContext.state !== 'running') {
 		throw new Error(`AudioContext did not start: ${audioContext.state}`)
@@ -686,7 +673,10 @@ watch(() => songStore.repeat, (repeat) => {
 	}
 })
 
+const stopWatchingAudioReturn = watchAudioReturn(() => sectionAudioContext, () => !!sectionPlaybackSource && playing.value, () => pause())
+
 onBeforeUnmount(() => {
+	stopWatchingAudioReturn()
 	if (playing.value) pause()
 	clearPlaybackHighlights()
 })

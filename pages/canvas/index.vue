@@ -940,8 +940,8 @@ import {
 import {
 	configurePlaybackAudioSession,
 	getAudioContextDiagnostics,
-	getSharedAudioContext,
-	unlockAudioContext
+	startAudioContext,
+	watchAudioReturn
 } from '@/utils/browserAudio';
 import { mixerLevels, startScorePlayback } from '@/utils/scorePlayback'
 import { emitAudioDebug, type AudioDebugEntry, isAudioDebugEnabled, onAudioDebug } from '@/utils/audioDebug';
@@ -1736,15 +1736,6 @@ function createPlaybackBlocks() {
 	return blocks
 }
 
-function ensurePlaybackAudioContext() {
-	if (playbackAudioContext) {
-		return playbackAudioContext
-	}
-
-	playbackAudioContext = getSharedAudioContext()
-	return playbackAudioContext
-}
-
 function stopPlaybackSource() {
 	playbackSource?.stop()
 	playbackSource = null
@@ -1851,18 +1842,14 @@ function runPlaybackFrame(runId: number) {
 async function startPlaybackWithWebAudio(runId: number) {
 	emitAudioDebug('canvas', 'web audio playback start')
 	emitAudioDebug('canvas', 'audio session playback request', configurePlaybackAudioSession())
-	const audioContext = ensurePlaybackAudioContext()
-	if (!audioContext) {
-		throw new Error('AudioContext is not available')
-	}
-
-	audioContext.onstatechange = () => emitAudioDebug('canvas', 'web audio state changed', getAudioContextDiagnostics(audioContext))
-	emitAudioDebug('canvas', 'web audio unlock begin', getAudioContextDiagnostics(audioContext))
+	emitAudioDebug('canvas', 'web audio unlock begin')
 	// Start the audio unlock in the click handler while the worker prepares the score.
-	const [unlockResult, score] = await Promise.all([
-		unlockAudioContext(audioContext),
+	const [{ context: audioContext, unlock: unlockResult }, score] = await Promise.all([
+		startAudioContext(),
 		prepareScore(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore, { live: true })
 	])
+	playbackAudioContext = audioContext
+	audioContext.onstatechange = () => emitAudioDebug('canvas', 'web audio state changed', getAudioContextDiagnostics(audioContext))
 	emitAudioDebug('canvas', 'web audio unlock result', unlockResult)
 	if (audioContext.state !== 'running') {
 		throw new Error(`AudioContext did not start: ${audioContext.state}`)
@@ -2643,7 +2630,10 @@ onMounted(async () => {
 
 })
 
+const stopWatchingAudioReturn = watchAudioReturn(() => playbackAudioContext, () => !!playbackSource && playing.value, () => pause())
+
 onBeforeUnmount(() => {
+	stopWatchingAudioReturn()
 	pause()
 	drafts.stop()
 	stopAudioDebugListener?.()
