@@ -1,6 +1,6 @@
 import type { prepareScore } from './compositionAudio'
 import type { Section } from '@/stores/songStore'
-import { channelId, scoreRate } from './scoreMix'
+import { channelId, chokeFadeMs, scoreRate } from './scoreMix'
 
 export function mixerLevels(sections: Section[], solos: Record<string, string>, excluded: Record<string, string> = {}) {
 	const levels = new Map<string, number>()
@@ -45,6 +45,8 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 	const start = context.currentTime + 0.04
 	const duration = score.duration / 1000
 	const active = new Map<AudioBufferSourceNode, number>()
+	// Last stroke scheduled on each track, faded out when the next one starts.
+	const ringing = new Map<string, { gain: GainNode, volume: number, at: number }>()
 	let cycle = 0
 	let index = 0
 	let stopped = false
@@ -77,7 +79,16 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 					source.disconnect()
 					gain.disconnect()
 				}
-				source.start(Math.max(time, now), late)
+				const at = Math.max(time, now)
+				source.start(at, late)
+				if (event.voice) {
+					const previous = ringing.get(event.voice)
+					if (previous && at > previous.at) {
+						previous.gain.gain.setValueAtTime(previous.volume, at)
+						previous.gain.gain.linearRampToValueAtTime(0, at + chokeFadeMs / 1000)
+					}
+					ringing.set(event.voice, { gain, volume: event.volume, at })
+				}
 			}
 			if (++index === score.events.length) {
 				index = 0
@@ -91,6 +102,7 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 		clearInterval(timer)
 		for (const source of active.keys()) source.stop()
 		active.clear()
+		ringing.clear()
 		for (const channel of channels.values()) channel.disconnect()
 		channels.clear()
 	}

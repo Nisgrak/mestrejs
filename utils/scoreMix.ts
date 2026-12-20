@@ -1,7 +1,9 @@
 import type { Section } from '@/stores/songStore'
 
 export const scoreRate = 44100
-export interface Stroke { channel?: string, time: number, url: string, volume: number }
+// A new stroke on a track fades out the one still ringing, like a drumhead hit again.
+export const chokeFadeMs = 25
+export interface Stroke { channel?: string, voice?: string, time: number, url: string, volume: number }
 export interface ScoreSettings {
 	live?: boolean
 	bpm: number
@@ -17,7 +19,8 @@ export function channelId(section: string, track: string) {
 export function compileStrokes(section: Section, settings: ScoreSettings) {
 	const events: Stroke[] = []
 	for (const instrument of section.instruments) {
-		const channel = settings.live ? { channel: channelId(section.id, instrument.id) } : {}
+		const voice = channelId(section.id, instrument.id)
+		const channel = settings.live ? { channel: voice, voice } : { voice }
 		const volume = settings.live ? 1 : instrument.vol
 		let time = 0
 		for (const [row, line] of instrument.noteLines.entries()) {
@@ -75,6 +78,16 @@ export function runMixJob(job: MixJob) {
 // Retain the tails of strokes crossing a block boundary, including overlapping sounds.
 export function* mixBlocks(events: Stroke[], samples: Map<string, Float32Array>, frames: number) {
 	const blockSize = 1152 * 32
+	const fade = Math.round(chokeFadeMs * scoreRate / 1000)
+	// Frames each stroke rings before the next stroke on its track chokes it.
+	const choke = new Array<number>(events.length).fill(Infinity)
+	const last = new Map<string, number>()
+	events.forEach(({ voice, time }, i) => {
+		if (!voice) return
+		const previous = last.get(voice)
+		if (previous !== undefined && time > events[previous].time) choke[previous] = Math.round((time - events[previous].time) * scoreRate / 1000)
+		last.set(voice, i)
+	})
 	let first = 0
 	for (let base = 0; base < frames; base += blockSize) {
 		const block = new Float32Array(Math.min(blockSize, frames - base))
@@ -83,9 +96,14 @@ export function* mixBlocks(events: Stroke[], samples: Map<string, Float32Array>,
 			const offset = Math.round(time * scoreRate / 1000) - base
 			if (offset >= block.length) break
 			const sample = samples.get(url)!
-			const end = Math.min(sample.length, block.length - offset)
-			for (let j = Math.max(0, -offset); j < end; j++) block[offset + j] += sample[j] * volume
-			if (i === first && offset + sample.length <= block.length) first++
+			const cut = choke[i]
+			const length = Math.min(sample.length, cut + fade)
+			const end = Math.min(length, block.length - offset)
+			for (let j = Math.max(0, -offset); j < end; j++) {
+				const gain = j < cut ? volume : volume * (1 - (j - cut) / fade)
+				block[offset + j] += sample[j] * gain
+			}
+			if (i === first && offset + length <= block.length) first++
 		}
 		yield block
 	}

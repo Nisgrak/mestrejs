@@ -61,3 +61,42 @@ it('mantiene canales independientes al aislar una pista y conserva la mezcla de 
 	expect(compileStrokes(sections[0], settings)).toHaveLength(1)
 	expect(compileStrokes(sections[0], { ...settings, live: true })).toHaveLength(2)
 })
+
+it('apaga con un fundido el golpe anterior de la misma pista al exportar', async () => {
+	const { mixBlocks, scoreRate, chokeFadeMs } = await import('@/utils/scoreMix')
+	const fade = Math.round(chokeFadeMs * scoreRate / 1000)
+	const sample = new Float32Array(4000).fill(1)
+	const at = (frame: number) => frame * 1000 / scoreRate
+	const events = [
+		{ time: at(0), url: 'a', volume: 1, voice: 'surdo' },
+		{ time: at(0), url: 'a', volume: 1, voice: 'caixa' },
+		{ time: at(1000), url: 'a', volume: 1, voice: 'surdo' }
+	]
+	const [mix] = [...mixBlocks(events, new Map([['a', sample]]), 6000)]
+	expect(mix[999]).toBe(2)
+	expect(mix[1000 + Math.floor(fade / 2)]).toBeCloseTo(2.5, 2)
+	expect(mix[1000 + fade]).toBe(2)
+	expect(mix[4500]).toBe(1)
+})
+
+it('apaga con un fundido el golpe anterior de la misma pista en directo', () => {
+	const gains: { setValueAtTime: ReturnType<typeof vi.fn>, linearRampToValueAtTime: ReturnType<typeof vi.fn> }[] = []
+	const context = {
+		currentTime: 1,
+		createBuffer: () => ({ getChannelData: () => new Float32Array(2), duration: 1 }),
+		createGain: () => {
+			const gain = { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() }
+			gains.push(gain)
+			return { gain, connect: (node: unknown) => node, disconnect: vi.fn() }
+		},
+		createBufferSource: () => ({ start: vi.fn(), stop: vi.fn(), connect: (gain: unknown) => gain }),
+		destination: {}
+	}
+	const events = [0, 100, 200].map((time, i) => ({ time, url: 'a', volume: .5, voice: i === 1 ? 'b' : 'a' }))
+	const playback = startScorePlayback(context as unknown as AudioContext,
+		{ samples: new Map([['a', Float32Array.of(1, 0)]]), events, duration: 1000, pickup: 0 }, false, vi.fn())
+	expect(gains[0].setValueAtTime).toHaveBeenCalledWith(.5, 1.24)
+	expect(gains[0].linearRampToValueAtTime).toHaveBeenCalledWith(0, 1.265)
+	expect(gains[1].linearRampToValueAtTime).not.toHaveBeenCalled()
+	playback.stop()
+})
