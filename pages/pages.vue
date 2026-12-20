@@ -4,13 +4,12 @@
 			title="Páginas públicas"
 			description="Agrupa partituras en una página compartible con acceso por contraseña."
 		>
-			<template #footer>
-				<div class="flex justify-end">
-					<UButton color="primary" icon="i-lucide-plus" @click="() => { showDialogCreate = true }">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<UInput v-if="pages.length > 1 || search" v-model="search" type="search" class="min-w-0 flex-1" icon="i-lucide-search" placeholder="Buscar páginas" aria-label="Buscar páginas" />
+				<UButton color="primary" icon="i-lucide-plus" @click="() => { showDialogCreate = true }">
 						Crear página
 					</UButton>
-				</div>
-			</template>
+			</div>
 
 		<UAlert
 			v-if="errorMessage"
@@ -30,21 +29,21 @@
 		<template v-else>
 			<div class="grid gap-3 md:hidden">
 				<div
-					v-if="pages.length === 0"
+					v-if="filteredPages.length === 0"
 					class="rounded-md border border-dashed border-slate-200 px-4 py-8 text-center text-slate-500"
 				>
-					No tienes páginas públicas todavía.
+					{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes páginas públicas todavía.' }}
 				</div>
 				<article
-					v-for="row in pages"
+					v-for="row in filteredPages"
 					:key="row.id"
 					class="grid cursor-pointer gap-2 rounded-md border border-slate-200 bg-white p-3 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary min-[480px]:flex min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-3"
 					role="link"
 					tabindex="0"
 					:aria-label="`Abrir página pública ${row.name}`"
 					@click="openPublicPage(row.id)"
-					@keydown.enter.prevent="openPublicPage(row.id)"
-					@keydown.space.prevent="openPublicPage(row.id)"
+					@keydown.enter.self.prevent="openPublicPage(row.id)"
+					@keydown.space.self.prevent="openPublicPage(row.id)"
 				>
 					<div class="min-w-0">
 						<h3 class="break-words text-base font-semibold leading-snug">{{ row.name }}</h3>
@@ -117,20 +116,20 @@
 						</tr>
 					</thead>
 					<tbody>
-						<tr v-if="pages.length === 0">
+						<tr v-if="filteredPages.length === 0">
 							<td colspan="3" class="py-8 text-center text-slate-500">
-								No tienes páginas públicas todavía.
+								{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes páginas públicas todavía.' }}
 							</td>
 						</tr>
 						<tr
-							v-for="row in pages"
+							v-for="row in filteredPages"
 							:key="row.id"
 							class="cursor-pointer border-b border-slate-100 transition-colors hover:bg-slate-50 focus-within:bg-slate-50"
 							tabindex="0"
 							:aria-label="`Abrir página pública ${row.name}`"
 							@click="openPublicPage(row.id)"
-							@keydown.enter.prevent="openPublicPage(row.id)"
-							@keydown.space.prevent="openPublicPage(row.id)"
+							@keydown.enter.self.prevent="openPublicPage(row.id)"
+							@keydown.space.self.prevent="openPublicPage(row.id)"
 						>
 							<td class="py-2">{{ row.name }}</td>
 							<td class="py-2">{{ row.partitures?.length ?? 0 }}</td>
@@ -293,6 +292,12 @@ definePageMeta({
 })
 
 const pages = ref<PageRecord[]>([])
+const search = shallowRef('')
+const filteredPages = computed(() => {
+	const query = search.value.trim().toLocaleLowerCase('es')
+	return pages.value.filter(item => item.name.toLocaleLowerCase('es').includes(query))
+})
+
 const partitures = ref<Partiture[]>([])
 const isLoading = ref(true)
 const showDialogCreate = ref(false)

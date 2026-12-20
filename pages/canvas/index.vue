@@ -1,6 +1,6 @@
 <template>
 	<div
-		class="overflow-x-clip"
+		class="overflow-x-clip bg-slate-50 min-h-screen"
 		:aria-busy="isLoadingPartiture ? 'true' : undefined"
 	>
 		<div
@@ -42,12 +42,13 @@
 				</div>
 
 				<div
+					data-playback-toolbar
 					class="sticky top-0 z-[45] min-h-[49px] border-b border-default bg-white shadow-sm md:min-h-[59px]"
 				>
 					<!-- Desktop toolbar -->
 					<div
-						class="w-full items-center justify-center gap-2 px-5 py-2"
-						:class="isMobileLandscape ? 'hidden' : 'hidden md:flex'"
+						class="w-full items-center justify-center-safe overflow-x-auto gap-2 px-5 py-2"
+						:class="isMobileViewport ? 'hidden' : 'hidden md:flex'"
 					>
 						<!-- Playback controls -->
 						<div class="flex items-center gap-1">
@@ -62,7 +63,7 @@
 									:aria-label="playing ? 'Pausar reproducción' : 'Reproducir canción'"
 								/>
 							</UTooltip>
-							<UTooltip :text="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'">
+							<UTooltip :text="songStore.repeat ? 'Desactivar repetición' : 'Activar repetición'">
 								<UButton
 									:color="songStore.repeat ? 'primary' : 'neutral'"
 									size="sm"
@@ -70,31 +71,14 @@
 									variant="outline"
 									icon="i-lucide-repeat"
 									@click="() => { songStore.repeat = !songStore.repeat }"
-									:aria-label="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'"
+									:aria-label="songStore.repeat ? 'Desactivar repetición' : 'Activar repetición'"
 								/>
 							</UTooltip>
-							<UTooltip :text="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'">
-								<UButton
-									:color="songStore.showNote ? 'primary' : 'neutral'"
-									size="sm"
-									class="h-9"
-									variant="outline"
-									icon="i-lucide-hash"
-									@click="() => { songStore.showNote = !songStore.showNote }"
-									:aria-label="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'"
-								/>
-							</UTooltip>
-							<UTooltip :text="songStore.horizontalView ? 'Vista vertical' : 'Vista horizontal'">
-								<UButton
-									:color="songStore.horizontalView ? 'primary' : 'neutral'"
-									size="sm"
-									class="h-9"
-									variant="outline"
-									icon="i-lucide-layout-grid"
-									@click="() => { songStore.horizontalView = !songStore.horizontalView }"
-									:aria-label="songStore.horizontalView ? 'Vista vertical' : 'Vista horizontal'"
-								/>
-							</UTooltip>
+							<ScoreViewMenu v-if="!isMobileViewport" v-model:show-hands="showHands" />
+							<div v-if="!isMobileViewport && selectedSection?.instruments.length" class="score-modes" role="group" aria-label="Modo de partitura">
+								<button :aria-pressed="reading" @click="reading = true"><UIcon name="i-lucide-book-open" />Leer</button>
+								<button :aria-pressed="!reading" @click="reading = false"><UIcon name="i-lucide-pencil" />Editar</button>
+							</div>
 						</div>
 
 						<div class="h-6 w-px bg-default" />
@@ -165,6 +149,8 @@
 
 						<div class="h-6 w-px bg-default" />
 
+						<UButton class="hidden xl:inline-flex" icon="i-lucide-printer" variant="ghost"
+							aria-label="Generar PDF" @click="printCompositionPdf()">PDF</UButton>
 						<!-- More actions -->
 						<UDropdownMenu
 							v-model:open="showMoreActions"
@@ -188,21 +174,22 @@
 						</UDropdownMenu>
 					</div>
 
-					<!-- Mobile landscape toolbar -->
+					<!-- Mobile toolbar -->
 					<div
-						v-if="isMobileLandscape"
-						class="flex w-full items-center flex-nowrap gap-1 overflow-x-auto bg-white px-2 py-1.5"
+						v-if="isMobileViewport"
+						class="mobile-tools flex w-full items-center flex-nowrap gap-1 overflow-x-auto bg-white px-2 py-1.5"
 					>
-						<UTooltip :text="mobileSidePanelOpen ? 'Cerrar panel lateral' : 'Abrir panel lateral'">
+						<UTooltip v-if="isMobileLandscape" :text="mobileSidePanelOpen ? 'Cerrar panel lateral' : 'Abrir panel lateral'">
 							<UButton
 								:color="mobileSidePanelOpen ? 'primary' : 'neutral'"
 								size="sm"
 								class="h-8 shrink-0"
 								:variant="mobileSidePanelOpen ? 'solid' : 'outline'"
 								icon="i-lucide-panel-left"
+								v-help="{ title: 'Cortes y composición', text: 'Abre el panel lateral para cambiar de corte u ordenar la composición.' }"
 								@click="toggleMobileSidePanel"
 								:aria-label="mobileSidePanelOpen ? 'Cerrar panel lateral' : 'Abrir panel lateral'"
-							>Panel</UButton>
+							/>
 						</UTooltip>
 						<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir canción'">
 							<UButton
@@ -211,48 +198,30 @@
 								class="h-8 shrink-0"
 								:disabled="displaySections.length === 0"
 								:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
+								v-help="{ title: playing ? 'Pausar' : 'Reproducir', text: 'Reproduce la canción entera siguiendo la composición. En el editor, el botón del corte reproduce solo ese corte.' }"
 								@click="playing ? pause() : play()"
 								:aria-label="playing ? 'Pausar reproducción' : 'Reproducir canción'"
 							/>
 						</UTooltip>
-						<UTooltip :text="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'">
+						<UTooltip :text="songStore.repeat ? 'Desactivar repetición' : 'Activar repetición'">
 							<UButton
+								v-help="{ title: 'Repetir', text: 'Cuando está activo, la reproducción vuelve a empezar al llegar al final.' }"
 								:color="songStore.repeat ? 'primary' : 'neutral'"
 								size="sm"
 								class="h-8 shrink-0"
 								variant="outline"
 								icon="i-lucide-repeat"
 								@click="() => { songStore.repeat = !songStore.repeat }"
-								:aria-label="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'"
+								:aria-label="songStore.repeat ? 'Desactivar repetición' : 'Activar repetición'"
 							/>
 						</UTooltip>
-						<UTooltip :text="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'">
-							<UButton
-								:color="songStore.showNote ? 'primary' : 'neutral'"
-								size="sm"
-								class="h-8 shrink-0"
-								variant="outline"
-								icon="i-lucide-hash"
-								@click="() => { songStore.showNote = !songStore.showNote }"
-								:aria-label="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'"
-							/>
-						</UTooltip>
-						<UInput
-							v-model="songStore.name"
-							size="sm"
-							:ui="{ base: 'h-8' }"
-							class="w-40 shrink-0"
-							placeholder="Partitura"
-						/>
-						<UInput
-							v-model="songStore.bpm"
-							size="sm"
-							:ui="{ base: 'h-8 text-center' }"
-							class="w-16 shrink-0"
-							placeholder="BPM"
-							type="number"
-						/>
+						<button class="min-w-0 flex-1 text-left leading-tight" aria-label="Nombre y tempo de la partitura" @click="showActionsSheet = true">
+							<strong class="block truncate text-sm">{{ songStore.name || 'Sin título' }}</strong>
+							<span class="text-xs text-slate-600">{{ songStore.bpm }} BPM</span>
+						</button>
 						<CanvasSyncStatus :status="draftSyncStatus" />
+						<ScoreViewMenu mobile v-model:show-hands="showHands" v-model:show-nav="showNav"
+							:portrait-editor="!isMobileLandscape && mobileActivePanel === 'editor'" />
 						<UTooltip :text="saveTooltip">
 							<UButton
 								size="sm"
@@ -260,28 +229,9 @@
 								:color="hasUnsavedChanges ? 'warning' : 'neutral'"
 								:variant="hasUnsavedChanges ? 'solid' : 'ghost'"
 								icon="i-lucide-save"
+								v-help="{ title: 'Guardar', text: 'Guarda la partitura en tu cuenta. Se resalta cuando hay cambios sin guardar.' }"
 								@click="saveSong(true)"
 								aria-label="Guardar canción"
-							>Guardar</UButton>
-						</UTooltip>
-						<UTooltip v-if="canManageCurrentPartiture && currentPartitureId" text="Compartir">
-							<UButton
-								size="sm"
-								class="h-8 shrink-0"
-								icon="i-lucide-share-2"
-								variant="ghost"
-								@click="openPartitureShareModal"
-								aria-label="Compartir"
-							/>
-						</UTooltip>
-						<UTooltip v-show="currentPartitureId" text="Compartir enlace">
-							<UButton
-								size="sm"
-								class="h-8 shrink-0"
-								icon="i-lucide-link"
-								variant="ghost"
-								@click="shareLink"
-								aria-label="Compartir enlace"
 							/>
 						</UTooltip>
 						<UTooltip text="Más acciones">
@@ -290,89 +240,7 @@
 								class="h-8 shrink-0"
 								icon="i-lucide-ellipsis-vertical"
 								variant="ghost"
-								@click="() => { showActionsSheet = true }"
-								aria-label="Más acciones"
-							/>
-						</UTooltip>
-					</div>
-
-					<!-- Mobile portrait toolbar -->
-					<div
-						v-if="isMobileViewport && !isMobileLandscape"
-						class="flex w-full items-center gap-2 bg-white px-2 py-1.5"
-					>
-						<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir canción'">
-							<UButton
-								color="primary"
-								size="sm"
-								class="h-8 shrink-0"
-								:disabled="displaySections.length === 0"
-								:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
-								@click="playing ? pause() : play()"
-								:aria-label="playing ? 'Pausar reproducción' : 'Reproducir canción'"
-							/>
-						</UTooltip>
-						<UTooltip :text="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'">
-							<UButton
-								:color="songStore.repeat ? 'primary' : 'neutral'"
-								size="sm"
-								class="h-8 shrink-0"
-								variant="outline"
-								icon="i-lucide-repeat"
-								@click="() => { songStore.repeat = !songStore.repeat }"
-								:aria-label="songStore.repeat ? 'Desactivar repeticion' : 'Activar repeticion'"
-							/>
-						</UTooltip>
-						<UTooltip :text="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'">
-							<UButton
-								:color="songStore.showNote ? 'primary' : 'neutral'"
-								size="sm"
-								class="h-8 shrink-0"
-								variant="outline"
-								icon="i-lucide-hash"
-								@click="() => { songStore.showNote = !songStore.showNote }"
-								:aria-label="songStore.showNote ? 'Ocultar notas' : 'Mostrar notas'"
-							/>
-						</UTooltip>
-						<div class="flex-1" />
-						<CanvasSyncStatus :status="draftSyncStatus" />
-						<UTooltip :text="saveTooltip">
-							<UButton
-								size="sm"
-								class="h-8 shrink-0"
-								:color="hasUnsavedChanges ? 'warning' : 'neutral'"
-								:variant="hasUnsavedChanges ? 'solid' : 'ghost'"
-								icon="i-lucide-save"
-								@click="saveSong(true)"
-								aria-label="Guardar canción"
-							>Guardar</UButton>
-						</UTooltip>
-						<UTooltip v-if="canManageCurrentPartiture && currentPartitureId" text="Compartir">
-							<UButton
-								size="sm"
-								class="h-8 shrink-0"
-								icon="i-lucide-share-2"
-								variant="ghost"
-								@click="openPartitureShareModal"
-								aria-label="Compartir"
-							/>
-						</UTooltip>
-						<UTooltip v-show="currentPartitureId" text="Compartir enlace">
-							<UButton
-								size="sm"
-								class="h-8 shrink-0"
-								icon="i-lucide-link"
-								variant="ghost"
-								@click="shareLink"
-								aria-label="Compartir enlace"
-							/>
-						</UTooltip>
-						<UTooltip text="Más acciones">
-							<UButton
-								size="sm"
-								class="h-8 shrink-0"
-								icon="i-lucide-ellipsis-vertical"
-								variant="ghost"
+								v-help="{ title: 'Más acciones', text: 'Nombre, tempo, PDF, MP3 y el resto de opciones de la partitura.' }"
 								@click="() => { showActionsSheet = true }"
 								aria-label="Más acciones"
 							/>
@@ -434,13 +302,15 @@
 
 				<div
 					data-notes-scroll-root
-					:class="effectiveHorizontalView ? 'w-full overflow-x-auto' : 'w-full'"
+					class="w-full"
 				>
 					<div
-						class="mt-2 grid w-full gap-3 p-3 pb-20 md:mt-3 md:grid-cols-[320px_minmax(0,1fr)] md:gap-4 md:p-8 md:pb-8">
+						class="mt-2 grid w-full gap-3 p-3 pb-20 md:gap-2"
+						:class="isMobileViewport ? 'mobile-score' : 'md:grid-cols-[274px_minmax(0,1fr)] md:p-3'">
 						<aside
+							:inert="isMobileLandscape && !mobileSidePanelOpen"
 							v-show="!isMobileViewport || isMobileLandscape || mobileActivePanel !== 'editor'"
-							class="rounded-lg border border-default bg-white p-4"
+							class="min-w-0 rounded-lg border border-default bg-white p-3"
 							:class="isMobileLandscape
 								? [
 									'fixed inset-y-0 left-0 z-50 w-[20rem] overflow-y-auto rounded-none border-y-0 border-l-0 shadow-xl transition-transform duration-200',
@@ -450,7 +320,7 @@
 						>
 							<div
 								v-if="isMobileLandscape"
-								class="sticky top-0 z-10 -mx-4 mb-4 border-b border-default bg-white px-4 py-2"
+								class="sticky top-0 z-10 -mx-3 mb-4 border-b border-default bg-white px-4 py-2"
 							>
 								<div class="flex items-center gap-2">
 									<UButton
@@ -465,7 +335,7 @@
 												name="i-lucide-library"
 												class="h-4 w-4"
 											/>
-											<span>Secciones</span>
+											<span>Cortes</span>
 											<UBadge
 												size="xs"
 												variant="soft"
@@ -500,32 +370,32 @@
 								class="mb-4"
 							>
 								<div class="mb-3 flex items-center justify-between gap-2">
-									<h3 class="text-sm font-semibold text-gray-600">Secciones</h3>
+									<h3 class="text-base font-semibold">Cortes</h3>
 									<div class="flex items-center gap-2">
 										<UBadge
 											color="neutral"
 											variant="subtle"
 										>{{ songStore.sectionLibrary.length }}</UBadge>
-										<UTooltip text="Añadir sección">
+										<UTooltip text="Añadir corte">
 											<UButton
 												size="xs"
 												variant="outline"
 												icon="i-lucide-folder-plus"
-												aria-label="Añadir sección"
+												aria-label="Añadir corte"
 												@click="addSection()"
-											/>
+											>Nuevo</UButton>
 										</UTooltip>
 									</div>
 								</div>
 
 								<div
 									ref="sectionLibraryRef"
-									class="grid gap-2"
+									class="grid grid-cols-1 gap-2"
 								>
 									<div
 										v-for="(section, index) in songStore.sectionLibrary"
 										:key="section.id"
-										class="flex min-w-0 items-start gap-2 rounded-md border p-2 transition-colors cursor-pointer"
+										class="flex min-w-0 items-center gap-2 rounded-md border p-2 transition-colors cursor-pointer"
 										:class="selectedSectionId === section.id ? 'border-primary bg-primary-50' : 'border-default bg-white hover:bg-slate-50'"
 										@click="selectSectionFromLibrary(section.id)"
 									>
@@ -541,7 +411,7 @@
 												/>
 											</span>
 										</UTooltip>
-										<div class="flex min-w-0 flex-1 items-start gap-2 overflow-hidden">
+										<button class="flex min-h-10 min-w-0 flex-1 items-center gap-2 overflow-hidden text-left">
 											<p class="min-w-0 flex-1 break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">{{ section.name }}</p>
 											<UBadge
 												color="neutral"
@@ -549,7 +419,7 @@
 												size="xs"
 												class="shrink-0"
 											>{{ getSectionUsageLabel(section.id) }}</UBadge>
-										</div>
+										</button>
 										<UDropdownMenu
 											:items="[
 												{ label: 'Añadir a composición', icon: 'i-lucide-list-plus', onSelect: () => appendSectionToArrangementFromLibrary(section.id, 1) },
@@ -585,7 +455,8 @@
 								v-show="!isMobileViewport || activeSidebarPanel === 'composition'"
 								:class="isMobileViewport ? '' : 'mt-4'"
 							>
-								<h3 class="mb-3 text-sm font-semibold text-gray-600">Composición</h3>
+								<h3 class="mb-2 text-base font-semibold">Composición</h3>
+								<p class="mb-3 text-xs text-zinc-600">Elige el corte y las repeticiones de cada bloque.</p>
 								<div class="mb-3 grid gap-2">
 									<USelectMenu
 										v-model="composeSectionId"
@@ -611,7 +482,7 @@
 											type="number"
 											min="1"
 											:max="MAX_ARRANGEMENT_ITEM_REPEATS"
-											class="w-32 shrink-0"
+											class="w-24 shrink-0"
 											icon="i-lucide-repeat-2"
 											:ui="{ base: 'pl-9 text-center tabular-nums' }"
 											placeholder="Reps"
@@ -635,7 +506,7 @@
 								</div>
 								<div
 									ref="compositionRef"
-									class="grid gap-2"
+									class="grid grid-cols-1 gap-2"
 								>
 									<div
 										v-for="(item, index) in songStore.arrangement"
@@ -660,6 +531,7 @@
 										<USelectMenu
 											:model-value="item.sectionId"
 											:items="arrangementSectionOptions"
+											:aria-label="'Corte del bloque ' + (index + 1)"
 											value-key="value"
 											label-key="label"
 											class="min-w-0 flex-1 basis-40"
@@ -675,34 +547,40 @@
 											@click.stop
 											@update:model-value="setArrangementSection(index, $event)"
 										/>
-										<UInput
-											v-model.number="item.repeats"
-											type="number"
-											min="1"
-											:max="MAX_ARRANGEMENT_ITEM_REPEATS"
-											class="w-32 shrink-0"
-											icon="i-lucide-repeat-2"
-											:ui="{ base: 'pl-9 text-center tabular-nums' }"
-											placeholder="Reps"
-											aria-label="Repeticiones del bloque"
-											@click.stop
-											@update:model-value="normalizeRepeats(index)"
-										/>
-										<UButton
-											icon="i-lucide-copy"
-											variant="ghost"
-											color="neutral"
-											@click.stop="duplicateArrangementItem(index)"
-											aria-label="Duplicar bloque"
-										/>
-										<UButton
-											icon="i-lucide-trash-2"
-											variant="ghost"
-											color="error"
-											:disabled="songStore.arrangement.length <= 1"
-											@click.stop="removeArrangementItem(index)"
-											aria-label="Borrar bloque"
-										/>
+										<div class="block-controls" @click.stop>
+											<UInput
+												v-model.number="item.repeats"
+												type="number"
+												min="1"
+												:max="MAX_ARRANGEMENT_ITEM_REPEATS"
+												class="min-w-0 flex-1"
+												icon="i-lucide-repeat-2"
+												:ui="{ base: 'pl-9 text-center tabular-nums' }"
+												placeholder="Reps"
+												aria-label="Repeticiones del bloque"
+												@click.stop
+												@update:model-value="normalizeRepeats(index)"
+											/>
+											<UButton
+												icon="i-lucide-copy"
+												variant="ghost"
+												color="neutral"
+												@click.stop="duplicateArrangementItem(index)"
+												aria-label="Duplicar bloque"
+											/>
+											<UButton
+												icon="i-lucide-trash-2"
+												variant="ghost"
+												color="error"
+												:disabled="songStore.arrangement.length <= 1"
+												@click.stop="removeArrangementItem(index)"
+												aria-label="Borrar bloque"
+											/>
+											<UButton icon="i-lucide-arrow-up" color="neutral" variant="ghost" aria-label="Subir bloque"
+												:disabled="!index" @click="moveBlock(index, -1)" />
+											<UButton icon="i-lucide-arrow-down" color="neutral" variant="ghost" aria-label="Bajar bloque"
+												:disabled="index === songStore.arrangement.length - 1" @click="moveBlock(index, 1)" />
+										</div>
 									</div>
 									<p
 										v-if="songStore.arrangement.length === 0"
@@ -716,7 +594,7 @@
 
 						<div
 							v-show="!isMobileViewport || isMobileLandscape || mobileActivePanel === 'editor'"
-							class="md:min-w-0"
+							class="min-w-0"
 						>
 							<p
 								v-if="!selectedSection"
@@ -728,9 +606,14 @@
 								v-else
 								:key="selectedSection.id"
 								ref="sectionView"
+								v-model:reading="reading"
+								v-model:mixer-open="mixerOpen"
+								:show-hands="showHands"
+								v-model:solo-audio="solos[selectedSection.id]"
+								v-model:excluded-audio="excluded[selectedSection.id]"
 								:section="selectedSection"
 								:horizontal-view="effectiveHorizontalView"
-								:sync-notes-scroll="shouldSyncNotesScroll"
+								:mobile="isMobileViewport"
 								@update:section="updateLibrarySection(selectedSectionIndex, $event)"
 							/>
 						</div>
@@ -739,7 +622,8 @@
 
 				<!-- Mobile portrait bottom navigation -->
 				<nav
-					v-if="isMobileViewport && !isMobileLandscape"
+					v-if="isMobileViewport && !isMobileLandscape && (showNav || mobileActivePanel !== 'editor')"
+					data-playback-nav
 					class="fixed bottom-0 inset-x-0 z-40 border-t border-default bg-white"
 					style="padding-bottom: env(safe-area-inset-bottom, 0px)"
 				>
@@ -747,13 +631,14 @@
 						<button
 							class="relative flex flex-col items-center justify-center gap-0.5 transition-colors"
 							:class="mobileActivePanel === 'library' ? 'text-primary' : 'text-gray-500'"
-							@click="mobileActivePanel = 'library'"
+							:aria-current="mobileActivePanel === 'library' ? 'page' : undefined"
+							@click="setMobilePanel('library')"
 						>
 							<UIcon
 								name="i-lucide-library"
 								class="h-5 w-5"
 							/>
-							<span class="text-[10px] font-medium">Secciones</span>
+							<span class="text-xs font-semibold">Cortes</span>
 							<UBadge
 								v-if="songStore.sectionLibrary.length > 0"
 								size="xs"
@@ -765,13 +650,14 @@
 						<button
 							class="relative flex flex-col items-center justify-center gap-0.5 transition-colors"
 							:class="mobileActivePanel === 'composition' ? 'text-primary' : 'text-gray-500'"
-							@click="mobileActivePanel = 'composition'"
+							:aria-current="mobileActivePanel === 'composition' ? 'page' : undefined"
+							@click="setMobilePanel('composition')"
 						>
 							<UIcon
 								name="i-lucide-list-music"
 								class="h-5 w-5"
 							/>
-							<span class="text-[10px] font-medium">Composición</span>
+							<span class="text-xs font-semibold">Composición</span>
 							<UBadge
 								v-if="songStore.arrangement.length > 0"
 								size="xs"
@@ -783,20 +669,14 @@
 						<button
 							class="relative flex flex-col items-center justify-center gap-0.5 transition-colors"
 							:class="mobileActivePanel === 'editor' ? 'text-primary' : 'text-gray-500'"
-							@click="mobileActivePanel = 'editor'"
+							:aria-current="mobileActivePanel === 'editor' ? 'page' : undefined"
+							@click="setMobilePanel('editor')"
 						>
 							<UIcon
 								name="i-lucide-music"
 								class="h-5 w-5"
 							/>
-							<span class="text-[10px] font-medium">Editor</span>
-							<UBadge
-								v-if="selectedSectionInstrumentsCount > 0"
-								size="xs"
-								color="primary"
-								variant="soft"
-								class="absolute top-1.5 right-1/4 pointer-events-none"
-							>{{ selectedSectionInstrumentsCount }}</UBadge>
+							<span class="text-xs font-semibold">{{ reading ? 'Lectura' : 'Editor' }}</span>
 						</button>
 					</div>
 				</nav>
@@ -804,8 +684,9 @@
 				<!-- Mobile actions sheet -->
 				<USlideover
 					v-model:open="showActionsSheet"
-					title="Acciones"
-					description="Acciones disponibles para esta partitura"
+					title="Partitura"
+					description="Nombre, tempo y opciones de la canción"
+					:ui="{ content: 'max-h-[90dvh]' }"
 					side="bottom"
 				>
 					<template #body>
@@ -829,6 +710,7 @@
 							</div>
 							<div class="h-px bg-default" />
 							<div class="grid gap-1">
+								<UButton v-if="currentPartitureId" variant="ghost" icon="i-lucide-link" @click="showActionsSheet = false; shareLink()">Compartir enlace</UButton>
 								<UButton
 									variant="ghost"
 									icon="i-lucide-file-plus"
@@ -872,6 +754,8 @@
 						</div>
 					</template>
 				</USlideover>
+
+				<HoldHelpDialog />
 
 				<UModal
 					v-model:open="showSettingsModal"
@@ -1059,7 +943,7 @@ import {
 	getSharedAudioContext,
 	unlockAudioContext
 } from '@/utils/browserAudio';
-import { startScorePlayback } from '@/utils/scorePlayback'
+import { mixerLevels, startScorePlayback } from '@/utils/scorePlayback'
 import { emitAudioDebug, type AudioDebugEntry, isAudioDebugEnabled, onAudioDebug } from '@/utils/audioDebug';
 
 type MobilePanel = 'library' | 'composition' | 'editor'
@@ -1105,6 +989,10 @@ let passwordModalResolver: ((value: string | null) => void) | null = null
 const composeSectionId = ref('')
 const composeRepeats = ref(1)
 const { exportComposition, isExporting } = useAudioExporter()
+const reading = shallowRef(false)
+const mixerOpen = ref(false)
+const showHands = ref(true)
+const showNav = ref(true)
 const isMobileViewport = ref(false)
 const isLandscapeOrientation = ref(false)
 const mobileActivePanel = ref<MobilePanel>('library')
@@ -1123,6 +1011,13 @@ const shareDraftHash = ref<string | null>(null)
 let shouldNotifyNewPartiture = false
 let playbackAudioContext: AudioContext | null = null
 let playbackSource: ReturnType<typeof startScorePlayback> | null = null
+const solos = reactive<Record<string, string>>({})
+const excluded = reactive<Record<string, string>>({})
+const levels = computed(() => mixerLevels(songStore.sectionLibrary, solos, excluded))
+watch(isMobileViewport, mobile => {
+	if (!mobile) for (const id of Object.keys(excluded)) delete excluded[id]
+})
+watch(levels, next => playbackSource?.setLevels(next))
 let playbackStartedAtSec = 0
 let playbackDurationMs = 0
 let playbackAnimationFrame = 0
@@ -1142,7 +1037,7 @@ const effectiveHorizontalView = computed(() => {
 	return songStore.horizontalView
 })
 
-const shouldSyncNotesScroll = computed(() => isMobileViewport.value && effectiveHorizontalView.value)
+
 const isMobileLandscape = computed(() => isMobileViewport.value && isLandscapeOrientation.value)
 const activeSidebarPanel = computed<MobileSidebarPanel>(() => {
 	if (isMobileLandscape.value) {
@@ -1238,10 +1133,6 @@ const selectedSection = computed(() => {
 	}
 
 	return songStore.sectionLibrary[selectedSectionIndex.value] || null
-})
-
-const selectedSectionInstrumentsCount = computed(() => {
-	return selectedSection.value?.instruments.length || 0
 })
 
 const arrangementValues = computed({
@@ -1379,6 +1270,18 @@ function normalizeRepeats(index: number) {
 	}
 
 	item.repeats = normalizeArrangementItemRepeats(item.repeats)
+	syncLegacySongSnapshot()
+}
+
+function moveBlock(index: number, direction: -1 | 1) {
+	const target = index + direction
+	const blocks = songStore.arrangement
+	if (!blocks[index] || !blocks[target]) return
+	if (playing.value) pause()
+	const [block] = blocks.splice(index, 1)
+	blocks.splice(target, 0, block)
+	selectedArrangementItemId.value = block.id
+	selectSection(block.sectionId)
 	syncLegacySongSnapshot()
 }
 
@@ -1578,8 +1481,6 @@ function handleArrangementSectionChange(index: number) {
 
 	selectedArrangementItemId.value = arrangementItem.id
 	selectSection(sectionId)
-	mobileSidePanelOpen.value = false
-	setMobilePanel('editor')
 	syncLegacySongSnapshot()
 }
 
@@ -1599,6 +1500,7 @@ function setArrangementSection(index: number, sectionIdValue: unknown) {
 		return
 	}
 
+	if (playing.value) pause()
 	arrangementItem.sectionId = sectionId
 	handleArrangementSectionChange(index)
 }
@@ -1632,6 +1534,7 @@ function setMobilePanel(panel: MobilePanel) {
 		return
 	}
 
+	if (mobileActivePanel.value !== panel) window.scrollTo(0, 0)
 	mobileActivePanel.value = panel
 }
 
@@ -1645,6 +1548,8 @@ function toggleMobileSidePanel() {
 
 function focusActiveArrangementItem(itemId: string) {
 	activeArrangementItemId.value = itemId
+	// Scrolling the desktop sidebar also scrolls the score away from its active note.
+	if (!isMobileViewport.value || activeSidebarPanel.value !== 'composition') return
 	if (typeof document === 'undefined') {
 		return
 	}
@@ -1680,11 +1585,11 @@ function updateResponsiveMode() {
 		return
 	}
 
-	const isSmallViewport = window.matchMedia('(max-width: 767px)').matches
+	const isSmallViewport = window.matchMedia('(max-width: 1023px)').matches
 	const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches
 
 	isMobileViewport.value = isSmallViewport || isTouchDevice
-	isLandscapeOrientation.value = window.matchMedia('(orientation: landscape)').matches
+	isLandscapeOrientation.value = (isTouchDevice || window.innerHeight <= 500) && window.matchMedia('(orientation: landscape)').matches
 
 	if (isMobileLandscape.value) {
 		mobileActivePanel.value = 'editor'
@@ -1743,6 +1648,7 @@ async function downloadCompositionMp3() {
 }
 
 let addSection = (instrumentIndex?: number) => {
+	reading.value = false
 	let id = createId();
 	let beat = songStore.beats[0]
 
@@ -1907,7 +1813,7 @@ function syncPlaybackVisuals(playheadMs: number) {
 	}
 
 	if (sectionView.value?.idSection() === activeBlock.sectionId) {
-		sectionView.value.syncPlaybackTime(playheadMs - activeBlock.startMs, effectiveHorizontalView.value)
+		sectionView.value.syncPlaybackTime(playheadMs - activeBlock.startMs)
 	}
 }
 
@@ -1955,7 +1861,7 @@ async function startPlaybackWithWebAudio(runId: number) {
 	// Start the audio unlock in the click handler while the worker prepares the score.
 	const [unlockResult, score] = await Promise.all([
 		unlockAudioContext(audioContext),
-		prepareScore(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore)
+		prepareScore(songStore.arrangement, songStore.sectionLibrary, songStore.bpm, songStore, { live: true })
 	])
 	emitAudioDebug('canvas', 'web audio unlock result', unlockResult)
 	if (audioContext.state !== 'running') {
@@ -1969,7 +1875,7 @@ async function startPlaybackWithWebAudio(runId: number) {
 
 	playbackSource = startScorePlayback(audioContext, score, songStore.repeat, () => {
 		if (runId === playbackRunId) finishPlayback()
-	})
+	}, levels.value)
 	playbackStartedAtSec = playbackSource.downbeat
 	syncPlaybackVisuals(0)
 	emitAudioDebug('canvas', 'web audio source started', { startAt: playbackStartedAtSec, ...getAudioContextDiagnostics(audioContext) })

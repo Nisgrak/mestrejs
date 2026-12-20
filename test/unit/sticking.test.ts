@@ -13,6 +13,7 @@ describe('Digitación', () => {
 		const original: Instrument = { ...legacy, sticking: { '0:0:2:0': 'iD' } }
 		const result = alternateHands(original)
 		expect(Object.values(result.sticking!)).toEqual(['D', 'dI', 'D', 'I'])
+		expect(Object.values(alternateHands(original, 'I').sticking!)).toEqual(['I', 'iD', 'I', 'D'])
 		expect(Object.values(invertHands(result).sticking!)).toEqual(['I', 'iD', 'I', 'D'])
 		expect(invertHands(invertHands(result))).toEqual(result)
 		expect(invertHands(original).sticking).toEqual({ '0:0:2:0': 'dI' })

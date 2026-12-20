@@ -4,7 +4,7 @@
 			<template #header>
 				<div class="space-y-1">
 					<h1 class="text-2xl font-semibold">Contacto</h1>
-					<p class="text-sm text-slate-600">Comparte dudas, errores o mejoras que te gustaria ver en MestreJS.</p>
+					<p class="text-sm text-slate-600">Comparte dudas, errores o mejoras que te gustaría ver en MestreJS.</p>
 				</div>
 			</template>
 
@@ -21,10 +21,10 @@
 					<NuxtTurnstile v-model="formData.token" />
 
 					<div class="grid gap-3">
-						<UInput v-model="formData.subject" label="Asunto" placeholder="Ej: Problema al guardar partitura" required />
-						<UInput v-model="formData.name" label="Nombre" placeholder="Tu nombre" required />
-						<UInput v-model="formData.email" type="email" label="Email" placeholder="tu@email.com" required />
-						<UTextarea v-model="formData.message" label="Mensaje" placeholder="Cuentanos con detalle" :rows="5" required />
+						<UFormField label="Asunto"><UInput v-model="formData.subject" class="w-full" placeholder="Ej: Problema al guardar partitura" required /></UFormField>
+						<UFormField label="Nombre"><UInput v-model="formData.name" class="w-full" placeholder="Tu nombre" required /></UFormField>
+						<UFormField label="Email"><UInput v-model="formData.email" type="email" class="w-full" placeholder="tu@email.com" required /></UFormField>
+						<UFormField label="Mensaje"><UTextarea v-model="formData.message" class="w-full" placeholder="Cuéntanos con detalle" :rows="5" required /></UFormField>
 					</div>
 
 					<div class="flex justify-end gap-2">

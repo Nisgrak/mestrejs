@@ -22,9 +22,11 @@ function readGuestSpacing() {
 
 type DirectusUser = Record<string, any>
 
-interface PossibleInstrumentNote {
+export interface PossibleInstrumentNote {
 	icon: string
+	contact?: 'heel' | 'fingers'
 	printSymbol: string
+	manoteo?: string
 	src?: string[]
 	files?: unknown[]
 }
@@ -268,6 +270,20 @@ export const useSongStore = defineStore('song', () => {
 					icon: 'i-lucide-minus',
 					printSymbol: 'O',
 					src: ['/sounds/timba/open.mp3']
+				},
+				{
+					icon: '',
+					contact: 'heel',
+					printSymbol: 'H▼',
+					manoteo: 'Talón de la mano',
+					src: ['/sounds/timba/heel.mp3']
+				},
+				{
+					icon: '',
+					contact: 'fingers',
+					printSymbol: 'F▲',
+					manoteo: 'Puntas de los dedos',
+					src: ['/sounds/timba/fingers.mp3']
 				}
 			]
 		}

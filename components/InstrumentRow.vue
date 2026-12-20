@@ -1,123 +1,148 @@
 <template>
-	<div
-		class="instrument w-full"
-		:class="{ 'md:grid md:w-max md:grid-cols-[600px_max-content] md:items-start md:gap-x-3': horizontalView && !syncNotesScroll }"
-	>
-		<div
-			:class="[
-				'mb-2 flex w-full items-center gap-2 md:gap-3',
-				horizontalView
-					? '-mt-2 min-h-11 flex-nowrap overflow-visible md:flex-nowrap md:!mb-0 md:w-[600px] md:bg-white md:px-3 md:py-2'
-					: 'flex-nowrap'
-			]"
-			ref="controlsRowRef"
-		>
-			<div
-				:class="horizontalView
-					? 'relative z-30 flex h-50px w-32 shrink-0 items-center bg-white md:w-52 md:flex-none md:shrink-0'
-					: 'min-w-0 flex-1 md:w-48 md:flex-none'"
-				:style="aliasPinStyle"
-				ref="aliasBoxRef"
-			>
-				<UInput
-					class="my-auto w-full self-center text-base"
-					:model-value="instrument.alias"
-					@update:model-value="emit('update:instrument', Object.assign(instrument, { alias: $event }))"
-					aria-label="Nombre del instrumento"
-				/>
-			</div>
-			<UTooltip text="Añadir fila">
-				<UButton
-					class="h-8 px-1.5 md:h-9 md:px-2"
-					icon="i-lucide-plus"
-					variant="ghost"
-					@click="addRow"
-					aria-label="Añadir fila"
-				/>
-			</UTooltip>
-			<UTooltip text="Quitar fila">
-				<UButton
-					class="h-8 px-1.5 md:h-9 md:px-2"
-					icon="i-lucide-minus"
-					variant="ghost"
-					:disabled="instrument.noteLines.length <= 1"
-					@click="removeRow"
-					aria-label="Quitar fila"
-				/>
-			</UTooltip>
-			<UButton
-				:variant="editing ? 'solid' : 'soft'"
-				:aria-pressed="editing"
-				@click="editing = !editing; brush = undefined"
-			>{{ editing ? 'Listo' : 'Digitación' }}</UButton>
-			<UDropdownMenu
-				:items="[
-					{ label: 'Volumen', icon: 'i-lucide-volume-2', onSelect: () => showVolumeModal = true },
-					{ label: 'Configurar notas', icon: 'i-lucide-sliders-horizontal', onSelect: () => showDialogNotes = true },
-					{ label: 'Duplicar', icon: 'i-lucide-copy', onSelect: () => emit('duplicate') },
-					{ label: 'Borrar', icon: 'i-lucide-trash-2', color: 'error', onSelect: askDelete }
-				]"
-			>
-				<UButton
-					class="h-8 px-1.5 md:h-9 md:px-2"
-					icon="i-lucide-ellipsis-vertical"
-					variant="ghost"
-					aria-label="Más acciones del instrumento"
-				/>
-			</UDropdownMenu>
-		</div>
-		<div class="min-w-0">
-			<StickingEditor
-				v-if="editing"
-				class="mb-2"
-				v-model:brush="brush"
-				:hits="hits"
-				:selected="activeHit"
-				:value="instrument.sticking?.[activeHit]"
-				@select="selected = $event"
-				:can-invert="!!instrument.sticking"
-				@change="changeHand"
-				@alternate="brush = undefined; emit('update:instrument', alternateHands(instrument))"
-				@invert="brush = undefined; emit('update:instrument', invertHands(instrument))"
-			/>
-			<div
-				class="w-full gap-10px"
-				ref="notesScrollContainerRef"
-				@scroll.passive="onNotesScroll"
-				:class="{ 'grid grid-cols-1': !horizontalView, 'relative z-20 flex flex-nowrap overflow-x-auto md:overflow-visible': horizontalView }"
-			>
-				<div
-					v-for="(noteLine, indexRow) in instrument.noteLines"
-					:key="indexRow"
-					:class="[numOfGroupsClass, horizontalView ? 'flex shrink-0 flex-nowrap' : 'grid w-full grid-cols-1 justify-items-center']"
-					:style="{ gap: `${songStore.noteSpacing}px` }"
-				>
-					<div
-						v-for="(group, indexGroup) in noteLine"
-						:key="indexGroup"
-						class="stack flex shrink-0 justify-center"
-						:class="{ 'line-start-group': indexGroup === 0 }"
-						:style="{ width: `${beat.beatsPerBar * 49}px` }"
-					>
-						<Note
-							v-for="(note, indexNote) in group"
-							:key="indexNote"
-							:ref="notesRefs.set"
-							:note="note"
-							:editing="editing"
-							:sticking="instrument.sticking"
-							:position="`${indexRow}:${indexGroup}:${indexNote}:`"
-							:selected="brush ? undefined : activeHit"
-							:painting="!!brush"
-							@select="paintHit"
-							:index="(0 / beat.beatsPerBar) * (beat.name === '6/8' ? 2 : 1)"
-							:instrument-index="instrument.type"
-							@update:note="updateInstrument(indexRow, indexGroup, indexNote, $event)"
-						/>
-					</div>
+	<div class="instrument" :class="'beat-' + beat.name">
+		<Teleport v-if="toolbar && active && !reading" :to="toolbar">
+			<PulseLens v-if="lens && lensGroup" :group="lensGroup" :row="lens.row" :pulse="lens.g"
+				:first="!lens.row && !lens.g" :last="lens.row === instrument.noteLines.length - 1 && lens.g === beat.numOfGroups - 1"
+				:sounds="sounds" :dividing="divide"
+				@move="moveLens" @close="lens = undefined" @edit="editLens" />
+			<div class="track-controls">
+				<div class="min-w-0 flex-1">
+					<UInput
+						class="my-auto w-full self-center text-base"
+						:model-value="instrument.alias"
+						@update:model-value="emit('update:instrument', Object.assign(instrument, { alias: $event }))"
+						aria-label="Nombre del instrumento"
+					/>
 				</div>
+
+				<UTooltip v-if="!overview && !horizontalView" :text="editing ? 'La ampliación es para editar golpes' : lens ? 'Cerrar ampliación' : 'Ampliar pulso'">
+					<UButton v-help="zoomHelp" variant="ghost" aria-label="Ampliar pulso" :aria-pressed="!!lens"
+						:aria-disabled="editing || undefined" :class="{ 'zoom-unavailable': editing }"
+						:icon="lens ? 'i-lucide-zoom-out' : 'i-lucide-zoom-in'"
+						@click="toggleLens" />
+				</UTooltip>
+				<UTooltip text="Añadir compás">
+					<UButton
+						class="h-8 px-1.5 md:h-9 md:px-2"
+						icon="i-lucide-plus"
+						variant="ghost"
+						v-help="{ title: 'Añadir compás', text: 'Añade un compás vacío al final de este instrumento.' }"
+						@click="addRow"
+						aria-label="Añadir compás"
+					/>
+				</UTooltip>
+				<UTooltip text="Quitar compás">
+					<UButton
+						class="h-8 px-1.5 md:h-9 md:px-2"
+						icon="i-lucide-minus"
+						variant="ghost"
+						:disabled="instrument.noteLines.length <= 1"
+						v-help="{ title: 'Quitar compás', text: 'Quita el último compás de este instrumento. Te pedirá confirmación si tiene golpes.' }"
+						@click="removeRow"
+						aria-label="Quitar compás"
+					/>
+				</UTooltip>
+				<UDropdownMenu
+					:items="[
+						{ label: 'Volumen', icon: 'i-lucide-volume-2', onSelect: () => showVolumeModal = true },
+						{ label: 'Configurar notas', icon: 'i-lucide-sliders-horizontal', onSelect: () => showDialogNotes = true },
+						{ label: 'Subir instrumento', icon: 'i-lucide-arrow-up', disabled: track === 0, onSelect: () => emit('move', -1) },
+						{ label: 'Bajar instrumento', icon: 'i-lucide-arrow-down', disabled: track === tracks - 1, onSelect: () => emit('move', 1) },
+						{ label: 'Duplicar', icon: 'i-lucide-copy', onSelect: () => emit('duplicate') },
+						{ label: 'Borrar', icon: 'i-lucide-trash-2', color: 'error', onSelect: askDelete }
+					]"
+				>
+					<UButton
+						class="h-8 px-1.5 md:h-9 md:px-2"
+						icon="i-lucide-ellipsis-vertical"
+						variant="ghost"
+						aria-label="Más acciones del instrumento"
+					/>
+				</UDropdownMenu>
+
 			</div>
-		</div>
+			<div class="writing-actions" :class="{ hands: editing }">
+				<div v-if="editing" class="hand-entry write-modes" role="group" aria-label="Modo de digitación">
+					<ScoreTool label="Paso a paso" help="Toca un golpe y elige I o D. Salta solo al siguiente golpe que aún no tiene mano."
+						:pressed="!manual" @activate="setManual(false)" />
+					<ScoreTool label="Pincel" help="Elige I, D o el borrador y toca o arrastra sobre los golpes para pintarlos."
+						:pressed="manual" @activate="setManual(true)" />
+				</div>
+				<div v-else class="hand-entry write-modes" role="group" aria-label="Modo de escritura">
+						<ScoreTool label="Cíclico" help="Cada toque cambia el golpe de la casilla. Tras el último vuelve al silencio."
+							:pressed="!paintMode && !divide" @activate="mode = 'cycle'; divide = false" />
+						<ScoreTool label="Pincel" help="Elige un golpe y toca o arrastra sobre las casillas para repetirlo."
+							:pressed="paintMode && !divide" @activate="mode = 'paint'; divide = false; pencil ??= 1" />
+						<ScoreTool label="Dividir" help="Toca una casilla para dividirla en dos, tres o cuatro golpes, o volver a uno."
+							:pressed="divide" @activate="divide = true" />
+				</div>
+				<button v-help="{ title: 'Deshacer', text: 'Deshace el último cambio.' }" class="undo" aria-label="Deshacer" title="Deshacer" :disabled="!history.length" @click="undo"><UIcon name="i-lucide-undo-2" /></button>
+				<template v-if="!editing">
+					<div v-if="paintMode && !divide" class="sound-keys" :class="{ timba: isTimba }" role="group" aria-label="Golpes">
+						<span>Golpes</span>
+						<!-- El borrador va al final, como en Digitación -->
+						<template v-for="index in paletteOrder" :key="index">
+							<button v-if="index" v-help="{ title: sounds[index].manoteo || sounds[index].printSymbol, text: 'Toca o arrastra sobre las casillas para pintar este golpe.' }"
+								:title="sounds[index].manoteo || sounds[index].printSymbol"
+								:aria-pressed="pencil === index"
+								@click="pencil = index; mode = 'paint'; divide = false">
+								<ManoteoIcon v-if="sounds[index].contact" :contact="sounds[index].contact" />
+								<UIcon v-else-if="isTimba" :name="sounds[index].icon" aria-hidden="true" />
+								<span>{{ sounds[index].contact ? sounds[index].printSymbol[0] : sounds[index].printSymbol }}</span>
+							</button>
+							<button v-else class="eraser" v-help="{ title: 'Borrador', text: 'Con el borrador activo, toca o arrastra sobre las casillas para dejarlas en silencio.' }"
+								aria-label="Borrador" title="Borrador" :aria-pressed="pencil === 0"
+								@click="pencil = 0; mode = 'paint'; divide = false">
+								<UIcon name="i-lucide-eraser" aria-hidden="true" />
+							</button>
+						</template>
+					</div>
+				</template>
+				<HandPass v-if="editing && !manual" :hits="hits" :selected="activeHit" :sticking="instrument.sticking"
+					@select="paintHit" @change="changeHand"
+					@fill="fillHands" @alternate="record(alternateHands(instrument, $event))"
+					@invert="record(invertHands(instrument))" />
+				<StickingEditor v-if="editing && manual" v-model:brush="brush"
+					:has-hits="!!hits.length" :has-pending="hits.some(key => !instrument.sticking?.[key])" :can-invert="!!instrument.sticking"
+					@fill="fillHands" @alternate="record(alternateHands(instrument, $event))"
+					@invert="record(invertHands(instrument))" />
+			</div>
+		</Teleport>
+
+		<template v-for="(line, row) in instrument.noteLines" :key="row">
+			<template v-for="(group, g) in line" :key="g">
+				<button v-if="!oneVoice && (horizontalView ? !row && !g : g % columns === 0)" class="voice-label"
+					:class="{ marked }" :style="{gridRow: gridRow(row,g), gridColumn: 1}"
+					:title="instrument.alias" @click="emit('activate')">{{ instrument.alias || songStore.instruments[instrument.type].name }}</button>
+				<div :data-group="row+'-'+g" class="score-group" :data-count="track === 0 ? g+1 : undefined"
+					:class="{ magnified: active && lens?.row === row && lens.g === g, marked, downbeat: !g, shaded: g%2 }"
+					:style="{ flexBasis: pulseWidths[row]?.[g], gridRow: gridRow(row,g), gridColumn: (oneVoice ? 1 : 2) + (horizontalView ? row * beat.numOfGroups + g : g % columns) }"
+					@pointerdown="startStroke" @pointermove="moveStroke"
+					@pointerup="endStroke" @pointercancel="endStroke" @lostpointercapture="endStroke"
+					@click.capture="intercept($event,row,g)">
+					<Note v-for="(note, i) in group" :key="i" :ref="notesRefs.set"
+						:note="note" :reading="reading || !active || overview || !!lens || divide || (paintMode && !editing && pencil === undefined)" :editing="editing && active"
+						:sticking="showHands ? instrument.sticking : undefined" :position="row+':'+g+':'+i+':'"
+						:selected="manual ? undefined : activeHit" :painting="!!brush"
+						:pencil="active && paintMode && !editing ? pencil : undefined"
+						@select="paintHit" :index="g * (beat.name === '6/8' ? 2 : 1)"
+						:instrument-index="instrument.type" @update:note="updateInstrument(row,g,i,$event)" />
+				</div>
+			</template>
+		</template>
+		<UModal v-model:open="splitting" title="Dividir posición" description="Elige cuántos golpes caben en la posición. Al reducir se eliminan los últimos.">
+			<template #body>
+				<div class="flex gap-2">
+					<UButton v-for="count in 4" :key="count" class="flex-1 justify-center" @click="split(count)">{{ count === 1 ? 'Unir' : count }}</UButton>
+				</div>
+			</template>
+		</UModal>
+		<UModal v-model:open="confirmRemoval" title="¿Quitar el último compás?" description="Se perderán los golpes y la digitación de ese compás.">
+			<template #footer>
+				<UButton color="neutral" variant="outline" @click="() => { confirmRemoval = false }">Cancelar</UButton>
+				<UButton color="error" @click="removeRow">Quitar compás</UButton>
+			</template>
+		</UModal>
 		<UModal
 			v-model:open="showDialogNotes"
 			title="Cambio de compases"
@@ -136,7 +161,7 @@
 					:key="index"
 					class="mb-3"
 				>
-					<p class="mb-2">Linea {{ index + 1 }}</p>
+					<p class="mb-2">Línea {{ index + 1 }}</p>
 					<div class="grid grid-cols-4 gap-5">
 						<div
 							v-for="(group, indexGroup) in noteLine"
@@ -217,95 +242,245 @@
 
 <script setup lang="ts">
 import { type Beat, type Instrument } from '../stores/songStore'
-import { computed, nextTick, onBeforeUnmount, onMounted, type CSSProperties, type PropType, ref, watch } from 'vue'
-import { alternateHands, invertHands, hitKeys, pruneSticking, withMordente, type Sticking, type StickingBrush } from '../utils/sticking'
+import { alternateHands, invertHands, hitKeys, pruneSticking, type Sticking, type StickingBrush } from '../utils/sticking'
 import Note from './NoteBox.vue'
+import type { HoldHelp } from '../plugins/hold-help'
 import { useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
 
 const songStore = useSongStore()
 
-const props = defineProps({
-	instrument: {
-		type: Object as PropType<Instrument>,
-		required: true
-	},
-	beat: {
-		type: Object as PropType<Beat>,
-		required: true
-	},
-	horizontalView: {
-		type: Boolean,
-		required: true
-	},
-	syncNotesScroll: {
-		type: Boolean,
-		required: true
-	}
+const props = defineProps<{
+	instrument: Instrument
+	beat: Beat
+	reading: boolean
+	horizontalView: boolean
+	active: boolean
+	marked: boolean
+	oneVoice: boolean
+	overview: boolean
+	showHands: boolean
+	toolbar?: HTMLElement
+	columns: number
+	track: number
+	tracks: number
+}>()
+const mode = defineModel<'paint' | 'cycle'>('mode')
+const paintMode = computed(() => mode.value === 'paint')
+const pencil = ref<number>()
+const sounds = computed(() => songStore.instruments[props.instrument.type].possibleNotes)
+const isTimba = computed(() => sounds.value.some(sound => sound.manoteo))
+const paletteOrder = computed(() => [...sounds.value.keys()].slice(1).concat(0))
+const divide = ref(false)
+const splitting = ref(false)
+let target = [0, 0, 0]
+const history = shallowRef<Instrument[]>([])
+// En lectura individual podemos repartir el ancho sin desalinear otras voces.
+const pulseWidths = computed(() => {
+	if (!props.oneVoice || !props.reading || props.horizontalView) return []
+	return props.instrument.noteLines.map(line => {
+		const counts = line.map(group => group.flat().length)
+		const total = counts.reduce((sum, n) => sum + n, 0)
+		return counts.map(n => 'calc(' + (100 * n / total) + '% - 0.1px)')
+	})
 })
+function gridRow(row: number, group: number) {
+	if (props.horizontalView) return props.track + 1
+	return (row * Math.ceil(props.beat.numOfGroups / props.columns) + Math.floor(group / props.columns)) * props.tracks + props.track + 1
+}
 
-const editing = ref(false)
+// A stroke is confined to the active instrument, even across pulse boundaries.
+let stroke: { pointer: number, recorded: boolean, last?: string, x: number, y: number, draft: Instrument } | undefined
+const paintReady = computed(() => props.active && !props.reading && !props.overview && !lens.value && !divide.value &&
+	(editing.value ? !!brush.value : paintMode.value && pencil.value !== undefined))
+
+function startStroke(event: PointerEvent) {
+	if (!paintReady.value || !event.isPrimary || event.button !== 0) return
+	const target = event.target as HTMLElement
+	if (!target.closest('.paintable')) return
+	const group = event.currentTarget as HTMLElement
+	group.setPointerCapture(event.pointerId)
+	stroke = { pointer: event.pointerId, recorded: false, x: event.clientX, y: event.clientY, draft: props.instrument }
+	moveStroke(event)
+}
+
+function moveStroke(event: PointerEvent) {
+	if (!stroke || stroke.pointer !== event.pointerId || !paintReady.value) return
+	const root = (event.currentTarget as HTMLElement).closest('.instrument')
+	// Pointer events may be farther apart than two neighbouring subdivisions.
+	const { x, y } = stroke
+	const dx = event.clientX - x
+	const dy = event.clientY - y
+	const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 6))
+	const before = stroke.draft
+	for (let i = 1; i <= steps; i++) {
+		paintAt(root, x + dx * i / steps, y + dy * i / steps)
+	}
+	stroke.x = event.clientX
+	stroke.y = event.clientY
+	if (before !== stroke.draft) emit('update:instrument', stroke.draft)
+}
+
+function paintAt(root: Element | null, x: number, y: number) {
+	if (!stroke) return
+	const cell = document.elementFromPoint(x, y)?.closest<HTMLElement>('.paintable')
+	const key = cell?.dataset.hit
+	if (!key || cell?.closest('.instrument') !== root || key === stroke.last) return
+	stroke.last = key
+	if (editing.value) return paintHit(key)
+	const [r, g, i, sub] = key.split(':').map(Number)
+	const old = stroke.draft.noteLines[r][g][i]
+	const sound = pencil.value!
+	updateInstrument(r, g, i, Array.isArray(old) ? old.map((v, j) => j === sub ? sound : v) : sound)
+}
+
+function endStroke(event: PointerEvent) {
+	if (stroke?.pointer === event.pointerId) stroke = undefined
+}
+
+const lens = ref<{row: number, g: number}>()
+const zoomHelp = { title: 'Ampliar pulso', text: 'Muestra un pulso en grande para editar sus golpes y subdivisiones con más espacio, sin perder de vista el compás. Está disponible en Golpes.' }
+const holdHelp = useState<HoldHelp | undefined>('hold-help')
+function toggleLens() {
+	if (editing.value) holdHelp.value = zoomHelp
+	else lens.value = lens.value ? undefined : {row:0,g:0}
+}
+const lensGroup = computed(() => lens.value && props.instrument.noteLines[lens.value.row]?.[lens.value.g])
+watch([() => props.columns, () => props.horizontalView, () => props.beat.name, () => props.instrument.noteLines.length], () => { lens.value = undefined })
+function moveLens(step: number) {
+	if (!lens.value) return
+	const groups = props.beat.numOfGroups
+	const next = lens.value.row * groups + lens.value.g + step
+	lens.value = {row: Math.floor(next / groups), g: next % groups}
+	scrollToNote(next * props.beat.beatsPerBar)
+}
+function editLens(i: number, sub: number) {
+	if (!lens.value || !lensGroup.value) return
+	const {row, g} = lens.value
+	if (divide.value) {
+		target = [row,g,i]
+		splitting.value = true
+		return
+	}
+	const old = lensGroup.value[i]
+	const next = paintMode.value ? pencil.value : ((Array.isArray(old) ? old[sub] : old) + 1) % sounds.value.length
+	if (next === undefined) return
+	updateInstrument(row,g,i,Array.isArray(old) ? old.map((v,j) => j === sub ? next : v) : next)
+}
+
+function intercept(event: MouseEvent, row: number, g: number) {
+	if (paintReady.value && event.detail) {
+		event.stopPropagation()
+		return
+	}
+	if (!props.reading && (props.overview || lens.value)) {
+		event.stopPropagation()
+		emit('activate')
+		lens.value = {row,g}
+		return
+	}
+	if (props.active && !props.reading && !divide.value) return
+	event.stopPropagation()
+	if (props.reading || !props.active || props.overview) {
+		emit('activate', row, g)
+		return
+	}
+	const group = event.currentTarget as HTMLElement
+	const note = (event.target as HTMLElement).closest('.note')
+	if (!note) return
+	target = [row,g,Array.from(group.children).indexOf(note)]
+	splitting.value = true
+}
+
+function split(count: number) {
+	const [r,g,i] = target
+	const old = props.instrument.noteLines[r][g][i]
+	const notes = Array.isArray(old) ? old : [old]
+	updateInstrument(r,g,i,count === 1 ? notes[0] : Array.from({length:count},(_,j)=>notes[j] ?? 0))
+	splitting.value = divide.value = false
+}
+
+function record(instrument: Instrument) {
+	if (!stroke?.recorded) history.value = [...history.value.slice(-49), props.instrument]
+	if (stroke) {
+		stroke.recorded = true
+		stroke.draft = instrument
+	} else {
+		emit('update:instrument', instrument)
+	}
+}
+
+function fillHands() {
+	record({...props.instrument, sticking: {...alternateHands(props.instrument).sticking, ...props.instrument.sticking}})
+}
+
+function undo() {
+	const last = history.value.at(-1)
+	if (!last) return
+	history.value = history.value.slice(0,-1)
+	emit('update:instrument', {...props.instrument, noteLines:last.noteLines, sticking:last.sticking})
+}
+const editing = defineModel<boolean>('editing', { default: false })
+watch(editing, value => { if (value) lens.value = undefined })
+const manual = ref(false)
+function setManual(value: boolean) {
+	if (value === manual.value) return
+	manual.value = value
+	selected.value = ''
+	brush.value = undefined
+}
+watch(editing, () => {
+	manual.value = false
+	lens.value = undefined
+	brush.value = undefined
+	selected.value = ''
+	divide.value = false
+})
 const selected = ref('')
-const hits = computed(() => editing.value ? hitKeys(props.instrument) : [])
-const activeHit = computed(() => hits.value.includes(selected.value) ? selected.value : hits.value[0] ?? '')
+const hits = computed(() => props.active && editing.value ? hitKeys(props.instrument) : [])
+const activeHit = computed(() => hits.value.includes(selected.value) ? selected.value : (!manual.value && hits.value.find(key => !props.instrument.sticking?.[key])) || hits.value[0] || '')
 
 const brush = ref<StickingBrush>()
+watch(() => [props.active, props.reading], () => {
+	divide.value = false
+	if (!props.active || props.reading) lens.value = undefined
+	stroke = undefined
+	pencil.value = undefined
+	selected.value = ''
+	brush.value = undefined
+})
 
 function paintHit(key: string) {
+	if (manual.value) {
+		if (brush.value) changeHand(brush.value === 'erase' ? undefined : brush.value, key)
+		return
+	}
 	selected.value = key
-	if (!brush.value) return
-	if (brush.value === 'erase') return changeHand(undefined, key)
-	const existing = props.instrument.sticking?.[key]
-	changeHand(withMordente(brush.value, brush.value.length === 2 || existing?.length === 2), key)
+	const index = notesRefs.value.findIndex(note => note.$el.querySelector('[data-hit="' + key + '"]'))
+	if (index >= 0) nextTick(() => scrollToNote(index))
 }
 
 function changeHand(value?: Sticking, key = activeHit.value) {
-	if (!key || props.instrument.sticking?.[key] === value) return
-	const instrument = { ...props.instrument, sticking: { ...props.instrument.sticking } }
+	const current = stroke?.draft ?? props.instrument
+	if (!key || current.sticking?.[key] === value) return
+	const instrument = { ...current, sticking: { ...current.sticking } }
 	if (value) instrument.sticking[key] = value
 	else delete instrument.sticking[key]
 	if (!Object.keys(instrument.sticking).length) delete instrument.sticking
-	emit('update:instrument', instrument)
+	record(instrument)
 }
 
 let askDelete = () => {
 	showDeleteInstrumentModal.value = true
 }
 
-	let showDialogNotes = ref(false)
-	let showDeleteInstrumentModal = ref(false)
-	let showVolumeModal = ref(false)
+const showDialogNotes = ref(false)
+const showDeleteInstrumentModal = ref(false)
+const showVolumeModal = ref(false)
 const notesRefs = useTemplateRefsList<InstanceType<typeof Note>>()
-const notesScrollContainerRef = ref<HTMLElement | null>(null)
-const controlsRowRef = ref<HTMLElement | null>(null)
-const aliasBoxRef = ref<HTMLElement | null>(null)
-	const emit = defineEmits(['update:instrument', 'remove', 'duplicate', 'notes-scroll'])
-const syncingScroll = ref(false)
-const aliasViewportOffset = ref(0)
-const safeAreaInsetLeft = ref(0)
-let aliasScrollTarget: HTMLElement | null = null
-const ALIAS_LEFT_BLEED_PX = 12
-const aliasLeftBleedPx = computed(() => Math.max(ALIAS_LEFT_BLEED_PX, safeAreaInsetLeft.value))
-const hasSafeAreaInsetLeft = computed(() => safeAreaInsetLeft.value > 0)
-
-const aliasPinStyle = computed<CSSProperties | undefined>(() => {
-	if (!props.horizontalView) {
-		return undefined
-	}
-
-	return {
-		transform: `translateX(${aliasViewportOffset.value}px)`
-	}
-})
-
-const controlsPinStyle = computed<CSSProperties | undefined>(() => {
-	if (!props.horizontalView || !props.syncNotesScroll) {
-		return undefined
-	}
-
-	return {
-		transform: `translateX(${aliasViewportOffset.value}px)`
-	}
+const emit = defineEmits(['update:instrument', 'remove', 'duplicate', 'activate', 'move'])
+watch(() => [props.beat.name, props.instrument.noteLines.length], ([name, length], previous) => {
+	if (previous && (previous[0] !== name || previous[1] !== length)) history.value = []
 })
 
 function confirmDeleteInstrument() {
@@ -317,30 +492,27 @@ let addRow = () => {
 	emit('update:instrument', { ...props.instrument, noteLines: [...props.instrument.noteLines, generateNewLine(props.beat.numOfGroups, props.beat.beatsPerBar)] })
 }
 
-let removeRow = () => {
-	let temp = props.instrument.noteLines
-	temp.pop()
+const confirmRemoval = ref(false)
+function removeRow() {
+	const last = props.instrument.noteLines.at(-1)
+	if (!last || props.instrument.noteLines.length <= 1) return
+	if (!confirmRemoval.value && last.flat().some(Boolean)) {
+		confirmRemoval.value = true
+		return
+	}
+	confirmRemoval.value = false
+	const temp = props.instrument.noteLines.slice(0, -1)
 	emit('update:instrument', pruneSticking({ ...props.instrument, noteLines: temp }))
 }
 
-let beatsPerRow = computed(() => props.beat.beatsPerBar * props.beat.numOfGroups)
-
-const NUM_OF_GROUPS_CLASS: Record<number, string> = {
-	2: 'custom-grid-cols-2',
-	3: 'custom-grid-cols-3',
-	4: 'custom-grid-cols-4',
-}
-
-const numOfGroupsClass = computed(() => NUM_OF_GROUPS_CLASS[props.beat.numOfGroups] || 'custom-grid-cols-4')
-
-let getStartNote = (indexRow: number, indexGroup: number) => {
-	return (indexRow - 1) * beatsPerRow.value + props.beat.beatsPerBar * indexGroup
-}
-
-function updateInstrument(indexRow: number, indexGroup: number, indexNote: number, newNote: number | number[]) {
-	let temp = props.instrument.noteLines
-	temp[indexRow][indexGroup][indexNote] = newNote
-	emit('update:instrument', pruneSticking(props.instrument))
+function updateInstrument(r: number, g: number, i: number, note: number | number[]) {
+	const old = stroke?.draft ?? props.instrument
+	if (JSON.stringify(old.noteLines[r][g][i]) === JSON.stringify(note)) return
+	const noteLines = old.noteLines.slice()
+	noteLines[r] = noteLines[r].slice()
+	noteLines[r][g] = noteLines[r][g].slice()
+	noteLines[r][g][i] = note
+	record(pruneSticking({ ...old, noteLines }))
 }
 
 function onVolumeInput(value: number | number[] | undefined) {
@@ -363,6 +535,7 @@ function resizeGroup(index: number, indexGroup: number, event: Event) {
 		return
 	}
 
+	history.value = []
 	const group = props.instrument.noteLines[index][indexGroup]
 	if (value > group.length) {
 		group.push(...new Array(value - group.length).fill(0))
@@ -373,281 +546,22 @@ function resizeGroup(index: number, indexGroup: number, event: Event) {
 	emit('update:instrument', pruneSticking(props.instrument))
 }
 
-function onNotesScroll() {
-	const scrollContainer = resolveNotesScrollContainer()
-	if (!props.syncNotesScroll || syncingScroll.value || !scrollContainer) {
-		return
-	}
 
-	emit('notes-scroll', scrollContainer.scrollLeft)
+function scrollToNote(noteIndex: number) {
+	const note = notesRefs.value[noteIndex]?.$el as HTMLElement | undefined
+	const area = note?.closest<HTMLElement>('.ensemble')
+	if (!note || !area || !note.offsetHeight) return
+	const rect = note.getBoundingClientRect()
+	const box = area.getBoundingClientRect()
+	const top = document.querySelector('[data-playback-toolbar]')?.getBoundingClientRect().bottom ?? 0
+	const dock = area.closest('.section')?.querySelector('.writing-dock')?.getBoundingClientRect()
+	const bottom = Math.min(window.innerHeight, dock?.height ? dock.top : Infinity, document.querySelector('[data-playback-nav]')?.getBoundingClientRect().top ?? Infinity)
+	if (rect.top < top || rect.bottom > bottom) window.scrollBy({top:rect.top + rect.height/2 - (top+bottom)/2,behavior:'instant'})
+	if (!props.horizontalView) return
+	const label = area.querySelector('.voice-label')?.getBoundingClientRect().width || 0
+	if (rect.left < box.left + label || rect.right > box.right) {
+		area.scrollLeft += rect.left - box.left - label - box.width * .2
+	}
 }
-
-function setNotesScrollLeft(scrollLeft: number) {
-	const scrollContainer = resolveNotesScrollContainer()
-	if (!scrollContainer) {
-		return
-	}
-
-	if (Math.abs(scrollContainer.scrollLeft - scrollLeft) < 1) {
-		return
-	}
-
-	syncingScroll.value = true
-	scrollContainer.scrollLeft = scrollLeft
-	updateAliasViewportOffset()
-
-	requestAnimationFrame(() => {
-		syncingScroll.value = false
-	})
-}
-
-function scrollToNote(noteIndex: number, syncFollowers = false, force = false) {
-	const scrollContainer = resolveNotesScrollContainer()
-	if (!scrollContainer || !notesScrollContainerRef.value) {
-		return
-	}
-
-	const noteComponent = notesRefs.value[noteIndex] as { $el?: HTMLElement } | undefined
-	const noteElement = noteComponent?.$el
-
-	if (!noteElement) {
-		return
-	}
-
-	const visibleLeft = scrollContainer.scrollLeft
-	const visibleRight = scrollContainer.scrollLeft + scrollContainer.clientWidth
-	const containerRect = scrollContainer.getBoundingClientRect()
-	const noteRect = noteElement.getBoundingClientRect()
-	const noteLeft = noteRect.left - containerRect.left + scrollContainer.scrollLeft
-	const noteRight = noteLeft + noteElement.offsetWidth
-	const padding = 24
-	const leftOcclusion = getLeftOcclusionWidth()
-	const leftSafeZone = padding + leftOcclusion
-	let nextScrollLeft = visibleLeft
-
-	if (force) {
-		nextScrollLeft = Math.max(0, noteLeft - leftSafeZone)
-	}
-
-	if (!force) {
-		if (noteLeft < visibleLeft + leftSafeZone) {
-			nextScrollLeft = Math.max(0, noteLeft - leftSafeZone)
-		} else if (noteRight > visibleRight - padding) {
-			nextScrollLeft = Math.max(0, noteRight - scrollContainer.clientWidth + padding)
-		}
-	}
-
-	const maxScrollLeft = Math.max(0, scrollContainer.scrollWidth - scrollContainer.clientWidth)
-	nextScrollLeft = Math.min(nextScrollLeft, maxScrollLeft)
-
-	if (Math.abs(scrollContainer.scrollLeft - nextScrollLeft) < 1) {
-		return
-	}
-
-	syncingScroll.value = true
-	scrollContainer.scrollLeft = nextScrollLeft
-	updateAliasViewportOffset()
-
-	if (syncFollowers && props.syncNotesScroll) {
-		emit('notes-scroll', nextScrollLeft)
-	}
-
-	requestAnimationFrame(() => {
-		syncingScroll.value = false
-	})
-}
-
-function resolveNotesScrollContainer(): HTMLElement | null {
-	if (!notesScrollContainerRef.value) {
-		return null
-	}
-
-	const rowContainer = notesScrollContainerRef.value
-	const desktopScrollRoot = rowContainer.closest('[data-notes-scroll-root]') as HTMLElement | null
-	const rowScrollable = rowContainer.scrollWidth - rowContainer.clientWidth > 1
-	const rootScrollable = !!desktopScrollRoot && desktopScrollRoot.scrollWidth - desktopScrollRoot.clientWidth > 1
-
-	if (props.syncNotesScroll) {
-		if (rowScrollable) {
-			return rowContainer
-		}
-
-		if (rootScrollable && desktopScrollRoot) {
-			return desktopScrollRoot
-		}
-
-		return rowContainer
-	}
-
-	return desktopScrollRoot ?? rowContainer
-}
-
-function handleAliasScroll() {
-	if (aliasScrollTarget && !aliasScrollTarget.isConnected) {
-		bindAliasScroll()
-		return
-	}
-
-	updateAliasViewportOffset()
-}
-
-function unbindAliasScroll() {
-	if (!aliasScrollTarget) {
-		return
-	}
-
-	aliasScrollTarget.removeEventListener('scroll', handleAliasScroll)
-	aliasScrollTarget = null
-}
-
-function bindAliasScroll() {
-	unbindAliasScroll()
-	aliasViewportOffset.value = 0
-
-	if (!props.horizontalView) {
-		return
-	}
-
-	nextTick(() => {
-		const target = resolveNotesScrollContainer()
-		if (!target) {
-			return
-		}
-
-		aliasScrollTarget = target
-		updateAliasViewportOffset()
-		target.addEventListener('scroll', handleAliasScroll, { passive: true })
-	})
-}
-
-function updateAliasViewportOffset() {
-	if (!props.horizontalView || !controlsRowRef.value || !aliasBoxRef.value || !notesScrollContainerRef.value) {
-		aliasViewportOffset.value = 0
-		return
-	}
-
-	const aliasRect = aliasBoxRef.value.getBoundingClientRect()
-	const naturalAliasLeft = aliasRect.left - aliasViewportOffset.value
-	const naturalAliasRight = naturalAliasLeft + aliasRect.width
-	const shouldPinToViewportLeft = naturalAliasLeft <= aliasLeftBleedPx.value
-
-	const firstNoteElement = notesScrollContainerRef.value.querySelector('.note') as HTMLElement | null
-	const willCollideWithNotes = firstNoteElement
-		? firstNoteElement.getBoundingClientRect().left <= naturalAliasRight
-		: false
-
-	if (!shouldPinToViewportLeft && !willCollideWithNotes) {
-		aliasViewportOffset.value = 0
-		return
-	}
-
-	if (hasSafeAreaInsetLeft.value) {
-		aliasViewportOffset.value = -(controlsRowRef.value.getBoundingClientRect().left - aliasLeftBleedPx.value)
-		return
-	}
-
-	aliasViewportOffset.value = -(controlsRowRef.value.getBoundingClientRect().left + ALIAS_LEFT_BLEED_PX)
-}
-
-function updateSafeAreaInsets() {
-	if (typeof document === 'undefined' || typeof window === 'undefined') {
-		safeAreaInsetLeft.value = 0
-		return
-	}
-
-	const probe = document.createElement('div')
-	probe.style.position = 'fixed'
-	probe.style.left = '0'
-	probe.style.top = '0'
-	probe.style.visibility = 'hidden'
-	probe.style.pointerEvents = 'none'
-	probe.style.paddingLeft = 'env(safe-area-inset-left)'
-	document.body.appendChild(probe)
-
-	const envInset = Number.parseFloat(window.getComputedStyle(probe).paddingLeft)
-	const visualViewportInset = window.visualViewport?.offsetLeft ?? 0
-	const normalizedEnvInset = Number.isFinite(envInset) ? envInset : 0
-	safeAreaInsetLeft.value = Math.max(normalizedEnvInset, visualViewportInset)
-
-	probe.remove()
-}
-
-function getLeftOcclusionWidth() {
-	if (!props.horizontalView || !aliasBoxRef.value) {
-		return 0
-	}
-
-	return aliasBoxRef.value.getBoundingClientRect().width
-}
-
-function handleWindowResize() {
-	updateSafeAreaInsets()
-	bindAliasScroll()
-}
-
-watch(() => [props.horizontalView, props.syncNotesScroll], bindAliasScroll, { immediate: true })
-
-onMounted(() => {
-	if (typeof window === 'undefined') {
-		return
-	}
-
-	window.addEventListener('resize', handleWindowResize)
-	window.addEventListener('orientationchange', handleWindowResize)
-	nextTick(() => {
-		updateSafeAreaInsets()
-		bindAliasScroll()
-		updateAliasViewportOffset()
-	})
-})
-
-onBeforeUnmount(() => {
-	unbindAliasScroll()
-	if (typeof window !== 'undefined') {
-		window.removeEventListener('resize', handleWindowResize)
-		window.removeEventListener('orientationchange', handleWindowResize)
-	}
-})
-
-defineExpose({
-	notesRefs,
-	setNotesScrollLeft,
-	scrollToNote
-})
+defineExpose({ notesRefs, scrollToNote })
 </script>
-
-<style>
-.note:first-child {
-	--at-apply: rounded-l-lg bg-gray-200;
-}
-
-.line-start-group .note:first-child {
-	--at-apply: bg-gray-400;
-}
-
-.instrument.beat-6\/8 .note.show-note:nth-child(4) {
-	--at-apply: bg-gray-100;
-}
-
-@media (min-width: 1238px) {
-	.custom-grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.custom-grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-	.custom-grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-
-.note:last-child {
-	--at-apply: rounded-r-lg;
-}
-
-.stack {
-	--gap: -1px;
-	display: flex;
-	margin-bottom: calc(-1 * var(--gap));
-	margin-left: calc(-1 * var(--gap));
-}
-
-.stack>* {
-	margin-bottom: var(--gap);
-	margin-left: var(--gap);
-}
-</style>

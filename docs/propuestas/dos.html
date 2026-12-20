@@ -1,0 +1,89 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Faro do Sul · Medio compás</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f9faf9;color:#192639;font:14px system-ui;font-variant-numeric:tabular-nums}main{max-width:1120px;margin:auto;padding:0 10px 24px}button,select{font:600 14px system-ui;color:inherit;background:transparent;border:0;padding:0 8px;min-height:40px;border-radius:6px;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.42;cursor:default}button:focus-visible,select:focus-visible{outline:2px solid #ec702b;outline-offset:-2px}header,.bar,.opts,nav{display:flex;align-items:center;gap:4px}header,.bar{justify-content:space-between}header{padding:10px 0;border-bottom:1px solid #ced5dc}h1{font-size:21px;letter-spacing:-.03em;margin:0}small,p{font-size:13px;color:#516176}nav,.opts{margin:6px 0;flex-wrap:wrap}nav{background:#e8ebee;padding:2px;border-radius:8px}nav button,.opts button{flex:1;padding:0 4px}nav button.on{background:#fff;box-shadow:0 1px 3px #16283d20;color:#17355b}.opts button,.bar button{background:#e5e9ef}.on,.bar button.on,.opts button.on{background:#17355b;color:white}header button:first-of-type{background:#b54215;color:white}header div{flex:1}.measure{padding:5px 0 8px;border-bottom:1px solid #c9d0d5}.row{display:grid;grid-template-columns:16% repeat(var(--n,16),minmax(0,1fr));align-items:stretch}.row>strong{font-size:clamp(11px,3.2vw,15px);align-self:center;letter-spacing:-.03em}.row>*:nth-child(4n+2){border-left:1px solid #bbc5cc}.row>*:nth-child(8n+2),.row>*:nth-child(8n+3),.row>*:nth-child(8n+4),.row>*:nth-child(8n+5){background:#e9edf0}.row>span,.row>button{display:flex;justify-content:center;align-items:center;min-height:32px;padding:0;border-radius:0;font:700 clamp(13px,3.7vw,21px)/1 system-ui}.row>button{min-height:50px;border:1px solid #cdd5da;font-size:21px}.row .two{font-size:10px}.row i{font-style:normal;text-align:center;flex:1}.row b{display:block;color:#38598e;font:650 .81em/1.1 system-ui}.row .two b{font-size:9px}.row .rest{font-weight:500;color:#9daab9}.count span{font-size:11px;min-height:19px;color:#566578}.count strong{color:#a03915}.row.focus>*{background:#ffead8!important;color:#812d13}.row>*[data-p].now{background:#ffbd66!important;color:#361d0c}.name{text-align:left;padding:0!important;font-size:12px!important}.name.on{color:white}.row .picked{box-shadow:inset 0 0 0 2px #c44c1f}.compact .row>*:not(strong){min-height:18px;font-size:11px}.compact{margin:6px 0}.compact .row .active{background:#ffd9b6}.single span{min-height:60px;font-size:clamp(16px,4.7vw,26px)}.single .two{font-size:11px}.single .count span{min-height:26px;font-size:11px}.single .row{grid-template-columns:0 repeat(16,minmax(0,1fr))}.single .row strong{display:none}.single .row:before{content:''}.single .row>*:nth-child(4n+2){border-width:2px}.opts button{min-width:40px}.sound button{min-height:45px;font-size:18px}.sound button.on{background:#b54215}.bar select{max-width:116px}p{margin:7px 0}article{scroll-margin:120px}.top{position:sticky;top:0;z-index:2;background:#f9faf9;padding-bottom:1px}
+@media(min-width:740px){main{padding:0 22px}.row>span{min-height:44px}.row>button{min-height:55px}.row .two{font-size:16px}.row .two b{font-size:14px}.count span{min-height:22px}nav,.opts{max-width:560px}.name{padding-left:12px!important;font-size:15px!important}}
+.halves button.audible{box-shadow:inset 0 -4px #d96027}.position{text-align:center;height:20px}
+@media(max-width:739px){
+.row>button{min-height:54px}.row .two:is(button){font-size:15px}.row button.two b{font-size:12px}
+.row button.name{font-size:clamp(10px,3vw,12px)!important;letter-spacing:-.03em}.row button{touch-action:manipulation}
+header button{padding:0 6px}header h1{font-size:19px}.top small{font-size:12px}
+}
+@media(min-width:740px) and (max-height:510px){header{padding:3px 0}.bar{margin:2px 0}.row>button{min-height:41px}nav,.opts{margin:3px 0}.opts button,nav button{min-height:34px}.position{height:17px}p{margin:3px 0}}
+</style>
+<main></main>
+<script>
+const base=[[["X","","−","X","X","","X","−","X","","−","X","X","","−",""],["","","X","","O","","","","","","X","","O","","","X"],["B","","H","F","","","S","","B","","H","F","","","S",""],["X","","","","O","","","","X","","","","O","","",""]],[["X","","−","X","X","","−","","X","","X","−","X","","X","X"],["","","X","","O","","","X","","","","O","X","X","",""],["B","","H","F","","","S","","","O","H","F","S","","","O"],["X","","","","O","","","","X","","","O","X","","",""]],[["X","","","X","","X","","XX","X","","−","X","X","","","−"],["O","","","","","X","","X","O","","","X","X","","−",""],["B","","","S","","H","","F","B","","S","","H","F","S",""],["X","","","","","","","","O","","","","X","","","O"]],[["X","X","","X","","","X","X","X","","","X","X","","",""],["O","O","","X","","","X","X","O","","","X","X","","",""],["B","S","","S","","","H","F","B","","","S","B","","",""],["X","","","X","","","","","X","","","X","X","","",""]]];
+(()=>{
+const root=document.querySelector('main'),names=['Caixa','Repique','Timba','Surdo'],sounds=[['X','−'],['X','−','O'],['B','S','O','H','F'],['X','O','−']],narrow=matchMedia('(max-width:739px)')
+let manual=false,m=0,t=0,p=0,edit=false,view=0,paint=!narrow.matches,hands=false,brush='X',state=[],audio,timer,step=0,loop=true
+let h=base.map(bar=>bar.map((track,k)=>{let a=0;return track.map(x=>[...x].map(()=>a++%2?'I':'D').join(''))}))
+const btn=(label,action,on=false,cls='')=>`<button data-a="${action}" class="${cls} ${on?'on':''}" aria-pressed="${!!on}">${label}</button>`
+function row(i,k,active=false,mini=false){
+let count=k<0,limit=active&&narrow.matches?8:16,start=limit===8?p*8:0
+let s='<div style="--n:'+limit+'" class="row '+(count?'count':!edit&&view===1&&k===t?'focus':'')+'">'+(active&&!count?btn(names[k],'t'+k,t===k,'name'):'<strong>'+(count?'C'+(i+1):names[k])+'</strong>')
+for(let j=start;j<start+limit;j++){
+let x=count?'':base[i][k][j],a=count?'':h[i][k][j],tag=active&&!count?'button':'span'
+let val=count?(['','e','y','a'][j%4]||1+j/4):x?[...x].map((v,z)=>'<i>'+v+(!mini&&(!edit||hands)?'<b>'+(a[z]||(edit?'·':''))+'</b>':'')+'</i>').join(''):'·'
+s+='<'+tag+' data-p="'+(16*i+j)+'" '+(tag==='button'?'aria-label="'+names[k]+' posición '+(j+1)+' '+(x||'silencio')+'" data-a="x'+k+j+'"':'')+' class="'+(mini&&p===j>>2?'active ':'')+(x.length>1?'two':!x&&!count?'rest':'')+'">'+val+'</'+tag+'>'
+}
+return s+'</div>'}
+function draw(){
+let s='<div class="top"><header><div><h1>Faro do Sul</h1><small>Base · 4/4 · 96 BPM</small></div>'+btn(timer?'Parar':'Escuchar','play')+btn(edit?'Leer':'Escribir','mode',true)+'</header>'
+if(!edit){
+s+='<nav>'+['Todos','Destacar','Solo'].map((l,i)=>btn(l,'v'+i,i===view)).join('')+'</nav></div>'
+if(view)s+='<div class="opts">'+names.map((l,i)=>btn(l,'t'+i,i===t)).join('')+'</div>'
+s+=base.map((bar,i)=>'<article class="measure '+(view===2?'single':'')+'">'+(view===2?'<strong>Compás '+(i+1)+'</strong>':'')+row(i,-1)+names.map((_,k)=>view!==2||k===t?row(i,k):'').join('')+'</article>').join('')+'<p>D derecha · I izquierda · H talón · F puntas</p>'
+}else{
+s+='</div><div class="bar"><select aria-label="Compás">'+base.map((_,i)=>'<option value="'+i+'" '+(i===m?'selected':'')+'>Compás '+(i+1)+'</option>').join('')+'</select>'+btn(loop?'Bucle C' + (m+1):'Sección','loop',loop)+btn('Deshacer','undo')+'</div>'
+if(narrow.matches)s+='<nav class="halves">'+['Pulsos 1–2','Pulsos 3–4'].map((l,i)=>btn(l,'p'+i,p===i)).join('')+'</nav>'
+s+='<div class="position">'+(timer?'<small id="where">Escuchando…</small>':'<small>Edición fija durante la escucha</small>')+'</div>'
+s+=row(m,-1,true)+names.map((_,k)=>row(m,k,true)).join('')+'<nav>'+btn('Golpes','notes',!hands)+btn('Digitación','hands',hands)+'</nav>'
+if(!hands)s+='<div class="opts">'+btn('Toque cíclico','cycle',!paint)+btn('Pincel','brush',paint)+'</div>'
+if(hands||paint)s+='<div class="opts sound">'+(hands?['D','I','DI','ID','Borrar']:[...sounds[t],'XX','Borrar']).map(x=>btn(x,'s'+x,x===brush)).join('')+'</div>'
+s+='<p>'+(hands?'DI e ID asignan las manos al golpe doble.':paint?'Toca el nombre de la fila para cambiar de instrumento.':'Cada toque cambia el sonido hasta volver al silencio. XX divide el golpe.')+'</p>'
+}
+root.innerHTML=s;let undo=root.querySelector('[data-a=undo]');if(undo)undo.disabled=!state.length
+}
+function stop(){clearInterval(timer);timer=null}
+function tick(){
+let i=step>>4,j=step%16
+if(edit){
+ root.querySelector('#where').textContent='Suena el compás '+(i+1)+' · Pulso '+(1+(j>>2))
+ root.querySelectorAll('.halves button').forEach((el,k)=>el.classList.toggle('audible',i===m&&k===j>>3))
+}
+if(!edit&&!j)root.querySelectorAll('article')[i].scrollIntoView({block:'nearest'})
+root.querySelectorAll('[data-p]').forEach(n=>n.classList.toggle('now',+n.dataset.p===step))
+base[i].forEach((a,k)=>[...a[j]].forEach((x,z)=>{
+if(window.parent.previewHit?.(audio,k,x,z*.078))return
+let o=audio.createOscillator(),g=audio.createGain(),at=audio.currentTime+z*.078
+o.type=['triangle','square','sine','sine'][k];o.frequency.value=[385,230,310,88][k]*(1+Math.max(0,sounds[k].indexOf(x))*.32)
+g.gain.setValueAtTime(.12,at);g.gain.exponentialRampToValueAtTime(.001,at+.135);o.connect(g).connect(audio.destination);o.start(at);o.stop(at+.15)
+}))
+step=edit&&loop?m*16+(j+1)%16:(step+1)%64
+}
+root.onchange=e=>{stop();m=+e.target.value;p=0;draw()}
+root.onclick=e=>{
+let a=e.target.closest('button')?.dataset.a;if(!a)return
+let n=+a[1]
+if(a==='play'){if(timer)stop();else{audio??=new AudioContext();audio.resume();step=edit?m*16:0;timer=setInterval(tick,156.25)}draw();if(timer)tick();return}
+if(a==='mode'){stop();edit=!edit}
+if(a==='undo'&&state.length){let [i,k,j,x,y]=state.pop();base[i][k][j]=x;h[i][k][j]=y;m=i;p=j>>3}
+if(a==='loop'){loop=!loop;if(timer&&loop)step=m*16}
+if(a[0]==='p')p=n
+if(a[0]==='v')view=n
+if(a[0]==='t'){t=n;brush=hands?'D':sounds[t][0]}
+if(a==='cycle'||a==='brush'){manual=true;paint=a==='brush'}
+if(a==='notes'||a==='hands'){hands=a==='hands';brush=hands?'D':sounds[t][0]}
+if(a[0]==='s')brush=a.slice(1)
+if(a[0]==='x'){
+let j=+a.slice(2),k=n,x=base[m][k][j],y=h[m][k][j],list=['',...sounds[k],'XX']
+if(hands&&!x)return
+state.push([m,k,j,x,y])
+if(hands)h[m][k][j]=brush==='Borrar'?'':brush.repeat(2).slice(0,x.length)
+else{let v=paint?(brush==='Borrar'?'':brush==='XX'||list.includes(brush)?brush:sounds[k][0]):list[(list.indexOf(x)+1)%list.length];base[m][k][j]=v;h[m][k][j]=y.slice(0,v.length)}
+}
+draw()
+}
+window.stopDemo=()=>{stop();draw()};narrow.onchange=()=>{if(!manual)paint=!narrow.matches;draw()};draw()
+})()
+</script></html>

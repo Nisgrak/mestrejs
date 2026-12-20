@@ -15,6 +15,7 @@ interface AudioSongStore {
 }
 
 interface BuildCompositionAudioOptions {
+	live?: boolean
 	maxDurationMs?: number
 	maxRenderedSections?: number
 }
@@ -204,7 +205,7 @@ export async function prepareScore(
 	const timeline = arrangement.map(({ id, sectionId, repeats }) => ({ id, sectionId, repeats }))
 	const { totalDurationMs } = assertCanRenderCompositionAudio(timeline, sectionLibrary, bpm, options)
 	const settings = {
-		bpm, delay: songStore.flamDelay ?? 25, volume: (songStore.flamVolume ?? 40) / 100,
+		live: options.live, bpm, delay: songStore.flamDelay ?? 25, volume: (songStore.flamVolume ?? 40) / 100,
 		sounds: songStore.instruments.map((instrument, type) =>
 			instrument.possibleNotes.map((_, note) => getSampleUrl(note, type, songStore)))
 	}

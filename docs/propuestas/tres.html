@@ -1,0 +1,109 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MestreJS · Paso a paso</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;color:#14231e;background:#fffef9;font:15px system-ui;font-variant-numeric:tabular-nums}
+header,footer,.row{display:flex;align-items:center;gap:4px}header{justify-content:space-between;padding:10px 0;border-bottom:2px solid}main{padding:0 10px 16px}
+h1{font-size:21px;margin:0;letter-spacing:-.04em}small{font-size:12px;color:#53645f}button,select{background:#eeefe8;padding:0 9px;border:none;border-radius:6px;min-height:40px;color:inherit;font:600 14px system-ui;cursor:pointer}button:focus-visible{outline:2px solid #006648;outline-offset:-3px}
+.on,.play{color:white;background:#075940}button:disabled{opacity:.55}.row>*{flex:1;padding:0 3px}footer{padding:8px 0;position:sticky;top:0;background:#fffef9;z-index:3;justify-content:space-between}
+article{margin-top:8px;break-inside:avoid}
+.bar{display:grid;grid-template-columns:16% repeat(4,1fr);font-size:12px;align-items:center;border-bottom:1px solid #d5dad3}
+.bar>strong{font-size:clamp(10px,3vw,15px);letter-spacing:-.02em}
+.beat{min-height:31px;display:grid;grid-template-columns:repeat(4,1fr);align-content:center;border-left:1px solid #c7d0c9;border-radius:0;padding:0;background:transparent}
+.beat:nth-child(odd){background:#f0f3ed}.beat.pick{background:#fbdab6}.bar.focus{background:#d2f2e3}.focus .beat:not(.pick){background:none}.beat i{font-style:normal;text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1;font-size:clamp(13px,3.8vw,22px);font-weight:650;letter-spacing:-.05em}
+i span{display:block;color:#076447;letter-spacing:0;font:650 clamp(10px,2.95vw,14px)/1.12 system-ui}.beat .multi{font-size:clamp(9px,2.6vw,15px)}.multi span{font-size:.77em}
+.empty{color:#97a39a}.beat .live,.live{background:#ffbc5a;color:#202216}
+.count .beat{min-height:23px;background:none;border:0;text-align:left;display:block;padding-left:4px;font-size:12px;color:#506855}.count b{font-size:13px;color:#874312}
+.only .beat{min-height:64px}.only i{font-size:clamp(16px,4.7vw,23px)}.only .multi{font-size:3vw}
+h2{font-size:15px;margin:13px 0 6px}aside{margin-top:10px;border-top:2px solid}
+.keys{display:grid;grid-template-columns:18% repeat(4,1fr);align-items:center;gap:4px;margin:4px 0}.keys button{min-height:48px;font-size:20px;padding:0}.keys b{font-size:16px;text-align:center}.keys strong{font-size:13px}.keys span{display:block;font-size:13px}
+.keys:first-of-type{margin-top:6px}p{font-size:13px;margin:8px 0;color:#45574f}.stack{display:flex;gap:2px}.stack button{flex:1}
+@media(min-width:730px){.work{display:grid;grid-template-columns:52% 46%;gap:2%}.beat{min-height:47px}article{margin-top:18px}.keys button{min-height:62px}aside{margin-top:18px}}
+@media(max-width:355px){button,select{padding:0 5px;font-size:13px}.keys strong{font-size:11px}}
+.beat i.active{box-shadow:inset 0 0 0 2px #ad460a;background:#ffe5c8;color:#14231e}.work .beat:not(.count .beat){min-height:44px}.strip{display:flex;gap:4px;margin-top:8px}.strip button{flex:1;padding:0 3px}.strip.keys button{font-size:23px;min-height:60px;background:#075940;color:white}.strip.keys .rest{font-size:15px;background:#eee3cf;color:#342617}.work .bar strong{cursor:pointer}.bar.now{background:#ffefd9}
+@media(min-width:730px){.work .bar{grid-template-columns:16% repeat(4,minmax(0,1fr))}.work .beat i{font-size:clamp(14px,1.8vw,19px)}.work .beat i.multi{font-size:10px}.work aside{position:sticky;top:56px;align-self:start}}
+@media(min-width:730px) and (max-height:510px){.work .beat i{font-size:15px}.work .beat i.multi{font-size:9px}.work .beat i span{font-size:10px}.work .beat i.multi span{font-size:8px}.work .strip{margin-top:4px}.work aside{margin-top:3px}.work .strip.keys button{min-height:44px}.work h2{margin:5px 0}.work p{display:none}.work .strip button{font-size:13px}.work .strip.keys button{font-size:18px}}
+</style>
+<main id="zoom"></main>
+<script>
+(()=>{
+const base=[[["X","","−","X","X","","X","−","X","","−","X","X","","−",""],["","","X","","O","","","","","","X","","O","","","X"],["B","","H","F","","","S","","B","","H","F","","","S",""],["X","","","","O","","","","X","","","","O","","",""]],[["X","","−","X","X","","−","","X","","X","−","X","","X","X"],["","","X","","O","","","X","","","","O","X","X","",""],["B","","H","F","","","S","","","O","H","F","S","","","O"],["X","","","","O","","","","X","","","O","X","","",""]],[["X","","","X","","X","","XX","X","","−","X","X","","","−"],["O","","","","","X","","X","O","","","X","X","","−",""],["B","","","S","","H","","F","B","","S","","H","F","S",""],["X","","","","","","","","O","","","","X","","","O"]],[["X","X","","X","","","X","X","X","","","X","X","","",""],["O","O","","X","","","X","X","O","","","X","X","","",""],["B","S","","S","","","H","F","B","","","S","B","","",""],["X","","","X","","","","","X","","","X","X","","",""]]];
+const host=document.querySelector('#zoom'),tracks=['Caixa','Repique','Timba','Surdo'],notes=['X−','XO−','BSOHF','XO−']
+let edit=false,view=0,part=0,m=0,q=0,sub=0,hands=false,memory=[],clock,ctx,tick=0,run=false,section=true
+let data=base.map(bar=>bar.map(row=>{let k=0;return row.map(x=>({x,h:[...x].map(()=>k++%2?'I':'D').join('')}))}))
+const button=(txt,fn,on=false,cls='')=>'<button data-op="'+fn+'" class="'+cls+(on?' on':'')+'">'+txt+'</button>'
+const slot=(v,n,t)=>'<i data-time="'+n+'" data-pos="'+(n%16)+'" class="'+(edit&&part===t&&m===Math.floor(n/16)&&q===n%16?'active ':'')+(!v.x?'empty':v.x.length>1?'multi':'')+'">'+(v.x||'·')+'<span>'+(v.h||'&nbsp;')+'</span></i>'
+function score(a){
+const nums=[0,1,2,3]
+return '<article><div class="bar count"><b>C. '+(a+1)+'</b>'+nums.map(j=>button(j+1,'go '+a+' '+j,false,'beat')).join('')+'</div>'+data[a].map((r,t)=>!edit&&view===2&&t!==part?'':'<div class="bar '+(!edit&&view===1&&part===t?'focus':edit&&part===t&&m===a?'now':'')+'"><strong>'+tracks[t]+'</strong>'+nums.map(j=>button(r.slice(j*4,j*4+4).map((v,i)=>slot(v,a*16+j*4+i,t)).join(''),'go '+a+' '+j+' '+t,false,'beat '+(!edit&&!section&&(q>>2)===j&&a===m?'pick':''))).join('')+'</div>').join('')+'</article>'
+}
+const current=()=>data[m][part][q]
+function move(dir=1,stay=false){
+ let pos=m*16+q
+ if(hands&&stay&&current().x)return
+ if(hands&&!stay&&current().x[sub+dir]){sub+=dir;return}
+ for(let k=1;k<=64;k++){
+ let i=(pos+64+k*dir)%64, x=data[i>>4][part][i%16].x
+ if(!hands||x){if((i>>4)!==m&&!section)stop();m=i>>4;q=i%16;sub=dir<0&&hands?x.length-1:0;return}
+ }
+}
+function pad(){
+ let v=current(),multi=v.x.length>1
+ return '<aside><div class="strip">'+tracks.map((n,t)=>button(n,'part '+t,t===part)).join('')+'</div><div class="strip">'+button('Golpes','hands 0',!hands)+button('Digitación','hands 1',hands)+'</div><h2>'+tracks[part]+' · Compás '+(m+1)+' · '+(q+1)+'/16'+(multi?' · Parte '+(sub+1):'')+'</h2>'+
+ '<div class="strip keys">'+(hands&&!v.x?'No hay golpes para digitar.':(hands?['D','I']:[...notes[part]]).map(x=>button(x,'key '+x)).join('')+button(hands?'Quitar':'Silencio','key _',false,'rest'))+'</div>'+
+ '<div class="strip">'+button('Anterior','move -1')+button('Deshacer','undo')+button('Siguiente','move 1')+'</div>'+
+ '<div class="strip">'+button('Compás anterior','bar -1')+(!hands?button(multi?'Unir':'Dividir','split'):'')+button('Compás siguiente','bar 1')+'</div>'+
+ '<p>'+(hands?'D o I asigna la mano y salta al próximo golpe.':'Toca una casilla para colocar el cursor. Cada tecla escribe y avanza una posición.')+'</p></aside>'
+}
+function draw(){
+host.innerHTML='<header><div><h1>Faro do Sul</h1><small>Base · 4/4 · 96 BPM</small></div><div style="display:flex;gap:3px">'+button('Leer','mode 0',!edit)+button('Escribir','mode 1',edit)+'</div></header>'+
+'<footer>'+button(run?'Parar':'Escuchar','play',run,'play')+button('Sección','range 1',section)+button('Compás '+(m+1),'range 0',!section)+'</footer>'+
+(!edit?'<div class="row">'+button('Todos','view 0',view===0)+button('Destacar','view 1',view===1)+button('Solo','view 2',view===2)+'<select aria-label="Mi instrumento">'+tracks.map((x,t)=>'<option '+(part===t?'selected':'')+'>'+x+'</option>').join('')+'</select></div>':'')+
+'<div class="'+(edit?'work':'')+'"><div class="'+(!edit&&view===2?'only':'')+'">'+(edit&&innerWidth<730?score(m):data.map((_,a)=>score(a)).join(''))+'</div>'+(edit?pad():'')+'</div>'
+}
+function stop(){clearInterval(clock);run=false}
+function play(){
+ctx??=new AudioContext();ctx.resume();run=true;tick=section?0:m*16;draw()
+function pulse(){
+host.querySelectorAll('.live').forEach(el=>el.classList.remove('live'))
+host.querySelectorAll('[data-time="'+tick+'"]').forEach(el=>el.classList.add('live'))
+data[Math.floor(tick/16)].forEach((row,t)=>{
+const x=row[tick%16].x
+;[...x].forEach((s,j)=>{
+if(window.parent.previewHit?.(ctx,t,s,j*.078))return
+const osc=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime+j*.078
+osc.frequency.value=[405,245,145,72][t]*(1+notes[t].indexOf(s)*.26)
+osc.type=t===0?'triangle':'sine';gain.gain.setValueAtTime(.17,now);gain.gain.exponentialRampToValueAtTime(.001,now+.125)
+osc.connect(gain);gain.connect(ctx.destination);osc.start(now);osc.stop(now+.13)
+})})
+tick=section?(tick+1)%64:m*16+(tick+1)%16
+}
+pulse();clock=setInterval(pulse,156.25)
+}
+host.onchange=e=>{part=e.target.selectedIndex;if(!view)view=1;draw()}
+host.onclick=e=>{
+let el=e.target.closest('button');if(!el)return
+let [op,arg,b,c]=el.dataset.op.split(' '),a=+arg
+if(op==='play'){if(!run)return play();stop()}
+if(['mode','range','go','bar'].includes(op))stop()
+if(op==='mode'){edit=!!a;if(edit&&hands)move(1,true)}
+if(op==='view')view=a
+if(op==='range')section=!!a
+if(op==='go'){m=a;q=Number(e.target.closest('[data-pos]')?.dataset.pos??+b*4);sub=0;if(!edit)section=false;else{if(c!==undefined)part=+c;if(hands)move(1,true)}}
+if(op==='move')move(a)
+if(op==='bar'){m=(m+a+4)%4;q=sub=0;if(hands)move(1,true)}
+if(op==='part'){part=a;sub=0;if(hands)move(1,true)}
+if(op==='hands'){hands=!!a;sub=0;if(hands){q=0;move(1,true)}}
+if(op==='undo'&&memory.length){stop();let [i,t,k,v,j]=memory.pop();m=i;q=k;part=t;sub=j;data[i][t][k]=v}
+if(op==='key'||op==='split'){
+ const v=current()
+ memory.push([m,part,q,{...v},sub])
+ if(op==='split'){v.x=v.x.length>1?v.x[0]:(v.x||notes[part][0]).repeat(2);v.h=(v.h[0]||'·')+(v.x.length===2?'·':'');sub=0}
+ else if(hands){if(v.x){let h=v.h.padEnd(v.x.length,'·').split('');h[sub]=arg==='_'?'·':arg;v.h=h.join('');move()}}
+ else if(arg==='_'){v.x=v.h='';sub=0;move()}
+ else{let x=[...v.x];x[sub]=arg;v.x=x.join('');if(sub+1<v.x.length)sub++;else move()}
+}
+draw()
+}
+window.stopDemo=()=>{stop();draw()}
+window.addEventListener('resize',draw);draw()
+})()
+</script></html>

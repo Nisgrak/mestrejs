@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MestreJS · Cuatro lecturas de Faro do Sul</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:var(--foreground,#202226);font:14px var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums}main{max-width:826px;margin:auto}
+button,select{color:inherit;font:inherit;cursor:pointer}button:focus-visible,select:focus-visible,article:focus-visible{outline:3px solid #4984ed;outline-offset:-3px}
+nav{display:flex;gap:3px;align-items:center;margin-bottom:10px;padding:3px;background:var(--secondary,#edf0f2);border-radius:10px}
+nav button{flex:1;background:none;border:0;border-radius:7px;min-height:42px;font-size:13px;font-weight:650;padding:0 3px}
+nav [aria-pressed=true]{color:var(--background,#fff);background:var(--foreground,#172236)}
+#gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}
+figure,h1,h2,p{margin:0}figure{min-width:0}figcaption{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font-size:16px;letter-spacing:-.02em;font-weight:700}
+figcaption small{font-size:12px;letter-spacing:0;font-weight:450;margin-left:auto}
+article{--ink:#172944;--quiet:#50617a;--paper:#fff;--rule:#bcc8d6;--accent:#ac360e;--tint:#edf2f7;background:var(--paper);color:var(--ink);height:805px;overflow:auto;overscroll-behavior:contain;border-radius:12px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;container-type:inline-size;box-shadow:inset 0 0 0 1px #64748b44}
+.page{padding:0 3cqw 10px}header,.section,.meta,.bottom,.partTitle,.tag{display:flex;align-items:center;justify-content:space-between}header{padding:13px 0 9px;border-bottom:2px solid currentColor}
+h1{font-size:clamp(21px,6.9cqw,30px);line-height:1.04;letter-spacing:-.035em;font-weight:780}header p{font-size:12px;font-weight:600;line-height:1.35;color:var(--quiet);text-align:right}
+.section{font-size:15px;line-height:1.1;font-weight:750;margin:10px 0 5px;letter-spacing:-.01em}.section span{font-size:12px;font-weight:600;color:var(--quiet);letter-spacing:0}.section b{color:var(--accent);margin-left:4px;font-size:14px}
+.bottom{font-size:11px;line-height:1.5;color:var(--quiet);border-top:1px solid var(--rule);padding:9px 0;margin-top:11px;gap:10px}
+.line{display:grid;grid-template-columns:15% repeat(4,1fr);align-items:stretch}
+.name{font-weight:680;display:flex;align-items:center;font-size:3.18cqw;letter-spacing:-.02em}
+.pulse{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;border-left:1px solid var(--rule)}
+.pulse:last-child{border-right:1px solid var(--rule)}
+.slot{display:flex;text-align:center;align-items:stretch;justify-content:space-evenly;min-width:0}
+.hit{display:flex;flex:1;align-items:center;justify-content:center;flex-direction:column;min-width:0;font-weight:700;font-size:4cqw;line-height:1;letter-spacing:-.03em}
+.hand{display:block;font:650 2.95cqw/1.04 system-ui,sans-serif;letter-spacing:-.04em;color:var(--quiet);min-height:1.04em}
+.hand em{font-size:.84em;font-weight:600;font-style:normal}.empty{color:var(--rule)}.double .hit{font-size:2.55cqw}.double .hand{font-size:2.28cqw}
+.count{font-size:10px;color:var(--quiet);text-align:center;line-height:15px;font-weight:500}.count .pulse{border-color:transparent}.count span:first-child{color:var(--ink);font-weight:800}
+.a .line:not(.count){height:27px;border-top:1px solid #dde4ed}.a .line:last-child{border-bottom:1px solid var(--rule)}.a .pulse:nth-child(odd){background:var(--tint)}.a .section{margin-top:7px}.a .name{font-size:min(3.2cqw,13px)}
+.a .line.count{margin-top:3px}.a .hand{color:#415c82}.a .section strong{font-size:15px}
+.b{--paper:#fffcf4;--ink:#28271f;--quiet:#69604f;--accent:#984424;--rule:#c5baa4;--tint:#f5efdf}
+.b h1,.b .section strong{font-family:Georgia,serif}.b h1{font-size:8cqw}.b .section strong{font-size:20px}.b .section{margin:17px 0 3px}.b .section b{font:700 14px system-ui}
+.b .line{grid-template-columns:18% 1fr 1fr}.b .line:not(.count){height:42px;border-top:1px solid var(--rule)}.b .name{font-size:3.6cqw}.b .hit{font-size:5.7cqw}.b .hand{font-size:3.8cqw;color:#755338}.b .double .hit{font-size:4.7cqw}.b .double .hand{font-size:3.25cqw}
+.b .pulse{border:none}.b .pulse+.pulse{border-left:2px solid var(--ink)}.b .count{font-size:3.5cqw;line-height:24px}.b .count span:first-child{color:var(--accent)}.b .count .pulse{border:none}.b .slot:first-child{background:var(--tint)}.b .system{border-bottom:1px solid var(--ink);margin-bottom:6px}.b .empty{color:#aca088}
+.c{--paper:#111c29;--ink:#f1f5f5;--quiet:#adbed1;--rule:#394956;--accent:#8de6ca;--tint:#1d2c3c}.c header{border-bottom:0}
+.lanes,.vrow{display:grid;grid-template-columns:8% repeat(4,1fr);text-align:center}.lanes{position:sticky;top:0;background:var(--paper);border-block:1px solid var(--rule);padding:10px 0;z-index:2;font-weight:680;font-size:3.7cqw}
+.lanes span:nth-child(2){color:var(--accent)}.vrow{height:31px}.vrow .slot{border-left:1px solid var(--rule)}.vrow .slot:nth-child(2){background:#69deb70e}.vrow .hit{flex-direction:row;gap:4px;font-size:5.1cqw}.vrow .hand{font-size:3.6cqw;min-height:0;color:#a6e2d4}.vrow .empty{color:#627489}.vrow .double .hit{font-size:4cqw;gap:2px}.vrow .double .hand{font-size:3.1cqw}.vrow>span:first-child{font-size:12px;color:var(--quiet);align-self:center}.vrow.down{background:var(--tint);border-top:1px solid #52677d}.vrow.down>span:first-child{font-size:16px;color:var(--accent);font-weight:750}.c .section{color:var(--accent);margin:16px 0 10px}.c .section strong{font-size:18px}
+.d{--ink:#172e29;--paper:#f8faf6;--rule:#b6c8c0;--accent:#00634c;--quiet:#48655a;--tint:#e2eee8}
+.d header{padding-bottom:10px}.d select{font-weight:720;font-size:16px;background:var(--paper);color:var(--accent);border:0;border-bottom:1px solid var(--accent);height:38px;border-radius:0}
+.d .meta{font-size:12px;color:var(--quiet);margin:8px 0}.d .section{margin:14px 0 2px;color:var(--accent)}.d .line{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.d .line:not(.count){height:43px}.d .hit{font-size:4.85cqw}.d .hand{font-size:3.65cqw;color:var(--accent)}.d .double .hit{font-size:3.05cqw}.d .double .hand{font-size:2.7cqw}.d .pulse{border:0;border-bottom:1px solid var(--rule)}.d .pulse:nth-child(odd){background:var(--tint)}.d .count .pulse{border:none;background:none}.d .count{line-height:18px}.d .line+.line{margin-top:4px}.d .section span{font-size:11px}
+#gallery.single{display:block;max-width:410px;margin:auto}.single article{height:auto;max-height:810px;overflow:auto}.single figure[hidden]{display:none}
+@media(min-width:650px){nav{max-width:550px;margin:0 auto 16px}}
+@media(max-width:649px){main{max-width:425px}#gallery{grid-template-columns:1fr}#gallery:not(.single) article{height:720px}nav button{font-size:12px}nav{position:sticky;top:0;z-index:5} .single .lanes{top:0}}
+@media(max-width:355px){figcaption{font-size:14px}figcaption small{font-size:11px}.a .name{font-size:3.25cqw}}
+.measure{display:grid;grid-template-columns:5% 1fr;align-items:center;margin-top:3px}
+.measure>b{font-size:11px;color:var(--quiet);font-weight:600}
+.d .count{margin-left:5%}.d .section{margin:11px 0 2px}
+.a .line:not(.count):last-child{height:21px}
+.a .bottom,.d .bottom{margin-top:8px;padding:5px 0}
+.a .hit{font-size:min(4cqw,15px)}.a .hand{font-size:min(2.95cqw,11px)}
+.a .double .hit{font-size:2.6cqw}.a .double .hand{font-size:2.4cqw}
+.d .empty,.a .empty{color:#93a1ac}
+@media(min-width:650px){nav{position:sticky;top:0;z-index:5}.single .lanes{top:0}}
+</style></head>
+<body><main><nav aria-label="Comparar diseños"></nav><div id="gallery"></div></main>
+<script>
+const names=['Caixa','Repique','Timba','Surdo']
+const forms=[
+ ['Entrada',1,['X..X X..X XX.. X...','.... O..X .... X...','B... H.F. B.S. S...','X... .... O... X...']],
+ ['Base',4,['X.-X X.X- X.-X X.-.','..X. O... ..X. O..X','B.HF ..S. B.HF ..S.','X... O... X... O...']],
+ ['Corte',1,['XX.X ..XX X..X X...','OO.X ..XX O..X X...','BS.S ..HF B..S B...','X..X .... X..X X...']],
+ ['Base',2,['X.-X X.X- X.-X X.-.','..X. O... ..X. O..X','B.HF ..S. B.HF ..S.','X... O... X... O...']],
+ ['Final',1,['X..X X... XX.X X...','O..X X... OO.X X...','B..S B... HF.S B...','X... X... X..O X...']]
+]
+let offset=1
+const score=forms.map(([name,times,voices])=>{
+ let start=offset;offset+=times
+ return {name,times,start,voices:voices.map((text,t)=>{
+ let n=0
+ return [...text.replaceAll(' ','')].map((x,i)=>{
+ if(x==='.')return []
+ const pair=name==='Corte'&&i===7&&t===0
+ return (pair?['X','X']:[x]).map(sound=>{
+ let hand=n++%2?'I':'D'
+ if(t===0&&i===0&&(name==='Corte'||name==='Final'))hand='iD'
+ return {sound:sound==='-'?'−':sound,hand:t===3?'':hand}
+ })
+ })
+ })}
+})
+const gallery=document.querySelector('#gallery'),nav=document.querySelector('nav')
+const titles=['Partitura compacta','Dos pulsos por línea','Lectura vertical','Mi instrumento']
+const sub=['Todas las voces','Golpes ampliados','Una columna por voz','9 compases seguidos']
+const label=['Comparar','A','B','C','D']
+function renderHit(list,t){
+ const hits=list.length?list:[{sound:'·',hand:''}]
+ return '<span class="slot '+(list.length===2?'double':'')+'">'+hits.map(h=>'<span class="hit '+(list.length?'':'empty')+'">'+h.sound+(t===3?'':'<span class="hand">'+h.hand.replace('iD','<em>i</em>D')+'</span>')+'</span>').join('')+'</span>'
+}
+function line(s,t,from=0,length=4,solo=false){
+ const count=t===-1
+ let result='<div class="line '+(count?'count':'')+'">'+(solo?'':'<span class="name">'+(count?'':names[t])+'</span>')
+ for(let p=from;p<from+length;p++){
+ result+='<div class="pulse">'+(count?[p+1,'e','y','a'].map(c=>'<span>'+c+'</span>').join(''):s.voices[t].slice(4*p,4*p+4).map(list=>renderHit(list,t)).join(''))+'</div>'
+ }
+ return result+'</div>'
+}
+function section(s,solo=false){
+ const nums=s.times===1?'Compás '+s.start:'Compases '+s.start+'–'+(s.start+s.times-1)
+ return '<div class="section"><strong>'+s.name+(s.times>1&&!solo?'<b>×'+s.times+'</b>':'')+'</strong><span>'+nums+'</span></div>'
+}
+function ensemble(k){
+ return score.map((s,i)=>{
+ let out=section(s)
+ if(k===2){
+ for(let p=0;p<16;p++)out+='<div class="vrow '+(p%4?'':'down')+'"><span>'+(['','e','y','a'][p%4]||p/4+1)+'</span>'+s.voices.map((v,t)=>renderHit(v[p],t)).join('')+'</div>'
+ }else{
+ const width=k===0?4:2
+ for(let from=0;from<4;from+=width)out+='<div class="system">'+(i===0||k===1?line(s,-1,from,width):'')+names.map((n,t)=>line(s,t,from,width)).join('')+'</div>'
+ }
+ return '<section>'+out+'</section>'
+ }).join('')
+}
+function solo(t){
+ document.querySelector('#part').innerHTML=score.map(s=>'<section>'+section(s,true)+line(s,-1,0,4,true)+Array.from({length:s.times},(_,i)=>'<div class="measure"><b>'+(s.start+i)+'</b>'+line(s,t,0,4,true)+'</div>').join('')+'</section>').join('')
+}
+function choose(k){
+ nav.querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===k)))
+ gallery.classList.toggle('single',!!k)
+ gallery.querySelectorAll('figure').forEach((el,i)=>{el.hidden=k!==0&&k!==i+1;el.querySelector('article').scrollTop=0})
+ if(nav.getBoundingClientRect().top<=1)window.scrollTo(0,0)
+}
+nav.innerHTML=label.map((x,i)=>'<button aria-label="'+(i?titles[i-1]:x)+'" onclick="choose('+i+')">'+x+'</button>').join('')
+gallery.innerHTML=titles.map((title,i)=>'<figure><figcaption>'+('ABCD'[i])+' · '+title+'<small>'+sub[i]+'</small></figcaption><article class="'+'abcd'[i]+'" tabindex="0" aria-label="'+title+'"><div class="page"><header><h1>Faro do Sul</h1>'+(i===3?'<select aria-label="Mi instrumento" onchange="solo(+this.value)">'+names.map((n,t)=>'<option value="'+t+'">'+n+'</option>').join('')+'</select>':'<p>4/4 · 96 BPM<br>9 compases</p>')+'</header>'+(i===2?'<div class="lanes"><span></span>'+names.map(n=>'<span>'+n+'</span>').join('')+'</div>':'')+(i===3?'<div class="meta"><span>4/4 · 96 BPM</span><span>Una línea por compás</span></div><div id="part"></div>':ensemble(i))+'<div class="bottom"><span>D derecha · I izquierda · iD mordente<br>H talón · F puntas · Punto = silencio</span><strong>FIN</strong></div></div></article></figure>').join('')
+solo(0);choose(window.innerWidth<650?1:0)
+</script></body></html>

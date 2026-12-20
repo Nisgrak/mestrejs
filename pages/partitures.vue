@@ -4,13 +4,12 @@
 			title="Partituras"
 			description="Gestiona tus partituras, configura su visibilidad y compártelas."
 		>
-		<template #footer>
-			<div class="flex justify-end">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+				<UInput v-if="partitures.length > 1 || search" v-model="search" type="search" class="min-w-0 flex-1" icon="i-lucide-search" placeholder="Buscar partituras" aria-label="Buscar partituras" />
 				<UButton color="primary" icon="i-lucide-plus" :loading="isCreating" @click="createPartiture">
 					Crear partitura
 				</UButton>
 			</div>
-		</template>
 
 		<div v-if="isLoading" class="space-y-3">
 			<USkeleton class="h-20 w-full rounded-md" />
@@ -20,21 +19,21 @@
 
 		<div v-else class="grid gap-3 md:hidden">
 				<div
-					v-if="partitures.length === 0"
+					v-if="filteredPartitures.length === 0"
 					class="rounded-md border border-dashed border-slate-200 px-4 py-8 text-center text-slate-500"
 				>
-					No tienes partituras todavía.
+					{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes partituras todavía.' }}
 				</div>
 				<article
-					v-for="partiture in partitures"
+					v-for="partiture in filteredPartitures"
 					:key="partiture.id"
 					class="cursor-pointer rounded-md border border-slate-200 bg-white p-3 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
 					role="link"
 					tabindex="0"
 					:aria-label="`Abrir partitura ${partiture.name}`"
 					@click="openPartiture(partiture.id)"
-					@keydown.enter.prevent="openPartiture(partiture.id)"
-					@keydown.space.prevent="openPartiture(partiture.id)"
+					@keydown.enter.self.prevent="openPartiture(partiture.id)"
+					@keydown.space.self.prevent="openPartiture(partiture.id)"
 				>
 					<div class="flex items-start justify-between gap-3">
 						<div class="min-w-0">
@@ -118,20 +117,20 @@
 						</tr>
 					</thead>
 					<tbody>
-						<tr v-if="partitures.length === 0">
+						<tr v-if="filteredPartitures.length === 0">
 							<td colspan="6" class="py-8 text-center text-slate-500">
-								No tienes partituras todavía.
+								{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes partituras todavía.' }}
 							</td>
 						</tr>
 						<tr
-							v-for="partiture in partitures"
+							v-for="partiture in filteredPartitures"
 							:key="partiture.id"
 							class="cursor-pointer border-b border-slate-100 transition-colors hover:bg-slate-50 focus-within:bg-slate-50"
 							tabindex="0"
 							:aria-label="`Abrir partitura ${partiture.name}`"
 							@click="openPartiture(partiture.id)"
-							@keydown.enter.prevent="openPartiture(partiture.id)"
-							@keydown.space.prevent="openPartiture(partiture.id)"
+							@keydown.enter.self.prevent="openPartiture(partiture.id)"
+							@keydown.space.self.prevent="openPartiture(partiture.id)"
 						>
 							<td class="truncate py-2 pr-4">{{ partiture.name }}</td>
 							<td class="py-2">{{ partiture.song?.[0]?.beat?.name || '-' }}</td>
@@ -266,6 +265,12 @@ definePageMeta({
 })
 
 const partitures = ref<PartitureRow[]>([])
+const search = shallowRef('')
+const filteredPartitures = computed(() => {
+	const query = search.value.trim().toLocaleLowerCase('es')
+	return partitures.value.filter(item => item.name.toLocaleLowerCase('es').includes(query))
+})
+
 const isLoading = ref(true)
 const isCreating = ref(false)
 const showDeleteModal = ref(false)

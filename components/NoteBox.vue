@@ -1,8 +1,10 @@
 <template>
 	<div
 		class="note relative grid h-50px w-50px border-1 border-slate-500"
+		:style="Array.isArray(note) ? { '--parts': note.length } : undefined"
 		:class="{
 			'!border-red-600 z-2': actualNotePlaying === true,
+			'sounding': actualNotePlaying !== null,
 			[`defaultSubnotes-${Array.isArray(note) && note.length}`]: Array.isArray(note),
 			'unique-note': !Array.isArray(note),
 			'multi-note': Array.isArray(note),
@@ -17,29 +19,32 @@
 	>
 		<component
 			v-for="(hit, sub) in Array.isArray(note) ? note : [note]"
-			:is="editing && hit ? 'button' : 'div'"
+			:is="!reading && (!editing || hit) ? 'button' : 'div'"
 			:key="sub"
 			class="hit-content"
+			:data-hit="position + sub"
+			:role="reading ? 'img' : undefined"
+			@keydown.s.prevent="changeNoteType"
 			:class="[
 				Array.isArray(note) && `note${sub}`,
 				{
 					'selected-hit': editing && selected === position + sub,
 					'!border-red-600': actualNotePlaying === sub,
-					'paintable': painting && hit
+					'paintable': !reading && (pencil !== undefined || (painting && hit))
 				}
 			]"
 			:data-hand="editing && hit ? sticking?.[position + sub]?.slice(-1) : undefined"
-			:aria-label="editing && hit ? 'Golpe · ' + (sticking?.[position + sub] || 'Sin asignar') : undefined"
+			:title="possibleNotes[hit]?.manoteo"
+			:aria-label="editing && hit ? (possibleNotes[hit]?.manoteo || 'Golpe') + ' · ' + (sticking?.[position + sub] || 'Sin asignar') : hitLabel(hit, sub)"
 			@click="Array.isArray(note) ? handleSubNoteClick(sub) : handleMainNoteClick()"
-			@mousedown="paint($event, hit, sub)"
-			@mouseenter="paint($event, hit, sub)"
 		>
+			<ManoteoIcon v-if="possibleNotes[hit]?.contact" :contact="possibleNotes[hit].contact" class="h-8 w-8" />
 			<UIcon
-				v-if="getIconName(instrumentIndex, hit)"
-				:name="getIconName(instrumentIndex, hit)!"
+				v-else-if="possibleNotes[hit]?.icon"
+				:name="possibleNotes[hit].icon"
 				:class="Array.isArray(note) ? 'h-4 w-4' : 'h-8 w-8'"
 			/>
-			<b v-if="hit && (editing || sticking)">{{ sticking?.[position + sub] || '·' }}</b>
+			<b v-if="hit && (editing || sticking)" :class="{ flam: sticking?.[position + sub]?.length === 2 }" :data-side="sticking?.[position + sub]?.slice(-1)">{{ sticking?.[position + sub] || '·' }}</b>
 		</component>
 	</div>
 </template>
@@ -50,6 +55,8 @@ import { computed, onBeforeUnmount, type PropType, ref } from 'vue';
 
 
 const props = defineProps({
+	reading: Boolean,
+	pencil: Number,
 	editing: Boolean,
 	painting: Boolean,
 	sticking: Object as PropType<Record<string, Sticking>>,
@@ -78,7 +85,8 @@ let numberOfNote2 = computed(() => {
 })
 
 let incrementNote = (note: number) => {
-	if (songStore.instruments[props.instrumentIndex].possibleNotes[note + 1] === undefined) {
+	if (props.pencil !== undefined) return props.pencil
+	if (possibleNotes.value[note + 1] === undefined) {
 		return 0
 	} else {
 		return note + 1;
@@ -87,8 +95,14 @@ let incrementNote = (note: number) => {
 
 let songStore = useSongStore()
 
-let getIconName = (index: number, note: number) => {
-	return songStore.instruments[index].possibleNotes[note].icon || null
+const possibleNotes = computed(() => songStore.instruments[props.instrumentIndex].possibleNotes)
+
+function hitLabel(hit: number, sub: number) {
+	const [row, group, note] = props.position.split(':').map(Number)
+	const subdivision = Array.isArray(props.note) ? `, subdivisión ${sub + 1}` : ''
+	const symbol = possibleNotes.value[hit]
+	const sound = hit ? symbol?.manoteo || symbol?.printSymbol || 'Golpe' : 'Silencio'
+	return `Fila ${row + 1}, grupo ${group + 1}, nota ${note + 1}${subdivision} · ${sound}`
 }
 
 let actualNotePlaying = ref<boolean | null | number>(null)
@@ -129,11 +143,8 @@ let clearLongPressTimeout = () => {
 	}
 }
 
-function paint(event: MouseEvent, hit: number, sub: number) {
-	if (props.painting && hit && event.buttons === 1) emit('select', props.position + sub)
-}
-
 let handleMainNoteClick = () => {
+	if (props.reading) return
 	if (props.editing) {
 		if (props.note) emit('select', props.position + 0)
 		return
@@ -149,6 +160,7 @@ let handleMainNoteClick = () => {
 }
 
 let handleSubNoteClick = (index: number) => {
+	if (props.reading) return
 	if (props.editing) {
 		if (Array.isArray(props.note) && props.note[index]) emit('select', props.position + index)
 		return
@@ -163,7 +175,7 @@ let handleSubNoteClick = (index: number) => {
 
 let changeNoteType = (self?: Event) => {
 	self?.preventDefault();
-	if (props.editing) return
+	if (props.reading || props.editing) return
 
 	if (Array.isArray(props.note)) {
 		if (props.note.length < 4) {
@@ -180,7 +192,7 @@ let changeNoteType = (self?: Event) => {
 
 let handleTouchStart = () => {
 	longPressTriggered.value = false
-	if (props.editing) return
+	if (props.reading || props.editing || props.pencil !== undefined) return
 	clearLongPressTimeout()
 
 	longPressTimeout = setTimeout(() => {
@@ -305,7 +317,9 @@ defineExpose({
 	font-weight: 700;
 	position: absolute;
 	right: 4px;
-	color: hsl(0, 0%, 0%, 20%);
+	color: #475569;
+	font-size: 11px;
+	pointer-events: none;
 }
 
 .instrument.beat-4\/4 .note.show-note:nth-child(1):before {

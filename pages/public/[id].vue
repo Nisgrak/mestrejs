@@ -18,28 +18,31 @@
 			</div>
 
 			<form v-else-if="needsPassword && !isUnlocked" class="grid gap-3" @submit.prevent="unlockPage()">
+				<UFormField label="Contraseña">
 				<UInput
 					v-model="password"
 					type="password"
-					label="Contraseña"
+					class="w-full"
 					placeholder="Introduce la contraseña"
 				/>
+				</UFormField>
 				<div class="flex justify-end">
 					<UButton color="primary" type="submit" :loading="isLoading">Entrar</UButton>
 				</div>
 			</form>
 
-			<div v-else class="grid gap-3">
+			<div v-else class="grid grid-cols-1 gap-3">
+				<UInput v-if="partitures.length > 1" v-model="search" type="search" class="min-w-0 flex-1" icon="i-lucide-search" placeholder="Buscar partituras" aria-label="Buscar partituras" />
 				<UAlert
-					v-if="partitures.length === 0"
+					v-if="filteredPartitures.length === 0"
 					color="warning"
 					variant="soft"
-					title="No hay partituras"
-					description="Esta página aún no tiene partituras asignadas."
+					:title="search ? 'Sin resultados' : 'No hay partituras'"
+					:description="search ? 'Prueba con otro nombre.' : 'Esta página aún no tiene partituras asignadas.'"
 				/>
 
-				<div v-for="partiture in partitures" :key="partiture.id" class="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2">
-					<div>
+				<div v-for="partiture in filteredPartitures" :key="partiture.id" class="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2">
+					<div class="min-w-0 [overflow-wrap:anywhere]">
 						<p class="font-medium">{{ partiture.name }}</p>
 						<p class="text-sm text-slate-500">BPM {{ partiture.bpm ?? '-' }}</p>
 					</div>
@@ -84,6 +87,12 @@ const isUnlocked = ref(false)
 const errorMessage = ref('')
 const pageName = ref('')
 const partitures = ref<PublicPartiture[]>([])
+const search = shallowRef('')
+const filteredPartitures = computed(() => {
+	const query = search.value.trim().toLocaleLowerCase('es')
+	return partitures.value.filter(item => item.name.toLocaleLowerCase('es').includes(query))
+})
+
 
 const pageId = computed(() => {
 	if (typeof route.params.id !== 'string') {

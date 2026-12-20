@@ -3,7 +3,7 @@
 		<UPageCard class="w-full">
 			<UAuthForm
 				title="Crea tu cuenta"
-				description="Registrate para guardar y sincronizar tus partituras."
+				description="Regístrate para guardar y sincronizar tus partituras."
 				icon="i-lucide-user-plus"
 				:fields="fields"
 				:submit="{ label: 'Crear cuenta', color: 'primary', block: true }"
@@ -26,7 +26,7 @@ const toast = useToast()
 
 const fields: AuthFormField[] = [
 	{ name: 'email', type: 'email', label: 'Email', required: true, placeholder: 'tu@email.com' },
-	{ name: 'password', type: 'password', label: 'Contrasena', required: true, placeholder: 'Minimo 8 caracteres' }
+	{ name: 'password', type: 'password', label: 'Contraseña', required: true, placeholder: 'Mínimo 8 caracteres' }
 ]
 
 interface RegisterFormState {
@@ -36,7 +36,7 @@ interface RegisterFormState {
 
 const register = async (event: FormSubmitEvent<RegisterFormState>) => {
 	if (!event.data.email || !event.data.password) {
-		toast.add({ title: 'Completa email y contrasena', color: 'warning' })
+		toast.add({ title: 'Completa email y contraseña', color: 'warning' })
 		return
 	}
 

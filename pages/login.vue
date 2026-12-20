@@ -3,26 +3,26 @@
 		<UPageCard class="w-full">
 			<UAuthForm
 				ref="authForm"
-				title="Inicia sesion"
+				title="Inicia sesión"
 				description="Accede para guardar y compartir tus partituras."
 				icon="i-lucide-log-in"
 				:fields="fields"
-				:submit="{ label: 'Login', color: 'primary', block: true }"
+				:submit="{ label: 'Entrar', color: 'primary', block: true }"
 				@submit="login"
 			>
 				<template #password-hint>
 					<UButton color="primary" variant="link" class="px-0" @click="changePassword">
-						He olvidado la contrasena
+						He olvidado la contraseña
 					</UButton>
 				</template>
 			</UAuthForm>
 		</UPageCard>
 	</div>
 
-	<UModal v-model:open="showResetPasswordModal" title="Recuperar contrasena" description="Introduce tu email para recibir el enlace de recuperacion.">
+	<UModal v-model:open="showResetPasswordModal" title="Recuperar contraseña" description="Introduce tu email para recibir el enlace de recuperación.">
 		<template #body>
 			<div class="grid gap-3">
-				<UInput v-model="resetPasswordEmail" label="Email" autocomplete="email" />
+				<UFormField label="Email"><UInput v-model="resetPasswordEmail" class="w-full" autocomplete="email" /></UFormField>
 				<div class="flex justify-end gap-2">
 					<UButton color="neutral" variant="ghost" @click="() => { showResetPasswordModal = false }">Cancelar</UButton>
 					<UButton color="primary" @click="sendResetPasswordEmail">Enviar</UButton>
@@ -53,7 +53,7 @@ const authForm = useTemplateRef('authForm')
 
 const fields: AuthFormField[] = [
 	{ name: 'email', type: 'email', label: 'Email', required: true, placeholder: 'tu@email.com' },
-	{ name: 'password', type: 'password', label: 'Contrasena', required: true, placeholder: 'Tu contrasena' }
+	{ name: 'password', type: 'password', label: 'Contraseña', required: true, placeholder: 'Tu contraseña' }
 ]
 
 interface LoginFormState {
@@ -89,14 +89,14 @@ const sendResetPasswordEmail = async () => {
 	showResetPasswordModal.value = false
 	toast.add({
 		title: 'Revisa tu email',
-		description: 'Recibiras las instrucciones para cambiar tu contrasena.',
+		description: 'Recibirás las instrucciones para cambiar tu contraseña.',
 		color: 'primary'
 	})
 }
 
 const login = async (event: FormSubmitEvent<LoginFormState>) => {
 	if (!event.data.email || !event.data.password) {
-		toast.add({ title: 'Completa email y contrasena', color: 'warning' })
+		toast.add({ title: 'Completa email y contraseña', color: 'warning' })
 		return
 	}
 
@@ -110,7 +110,7 @@ const login = async (event: FormSubmitEvent<LoginFormState>) => {
 		posthog.identify(songStore.user?.id, { email: songStore.user?.email })
 		await navigateTo({ name: 'Canvas' })
 	} catch {
-		toast.add({ title: 'Error al iniciar sesion', color: 'error' })
+		toast.add({ title: 'Error al iniciar sesión', color: 'error' })
 	}
 }
 </script>

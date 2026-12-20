@@ -40,6 +40,19 @@ const printableArrangement = computed(() => {
 	return blocks
 })
 
+const manoteoLegend = computed(() => {
+	for (const { section } of printableArrangement.value) {
+		for (const instrument of section.instruments) {
+			const notes = songStore.instruments[instrument.type]?.possibleNotes
+			if (!notes?.some(note => note.manoteo)) continue
+			if (instrument.noteLines.flat(3).some(hit => notes[hit]?.manoteo)) {
+				return notes.filter(note => note.manoteo).map(note => `${note.printSymbol} = ${note.manoteo}`).join(' · ')
+			}
+		}
+	}
+	return ''
+})
+
 function splitInChunks<T>(items: T[], size: number): T[][] {
 	const chunkSize = Math.max(1, Math.floor(size || 1))
 	const chunks: T[][] = []
@@ -83,6 +96,7 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 			<div class="print-header-text">
 				<h1>{{ songStore.name || 'Partitura' }}</h1>
 				<p>BPM {{ songStore.bpm }} · {{ PRINT_BARS_PER_LINE }} compases por línea</p>
+				<p v-if="manoteoLegend">Manoteo de timba · {{ manoteoLegend }}</p>
 				<p v-if="printableArrangement.some(block => block.section.instruments.some(instrument => instrument.sticking))">
 					D = derecha · I = izquierda · Mordente (iD, dI) = golpe suave en minúscula antes del principal
 				</p>
@@ -128,7 +142,7 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 							v-for="(note, noteIndex) in group"
 							:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}:note-${noteIndex}`"
 							class="print-note"
-							:class="{ 'print-fingered': instrument.sticking }"
+							:class="{ 'print-fingered': instrument.sticking, 'print-manoteo': note.some(hit => hit.symbol.length > 1) }"
 						>
 							<template v-for="(hit, sub) in note" :key="sub">
 								<span v-if="sub && !instrument.sticking">/</span>
@@ -261,6 +275,17 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 	display: grid;
 	justify-items: center;
 	gap: 4px;
+}
+
+.print-manoteo {
+	flex-wrap: wrap;
+	padding-inline: 0;
+	row-gap: 3px;
+}
+
+.print-manoteo .print-hit {
+	white-space: nowrap;
+	font-size: 10px;
 }
 
 .print-hit small {

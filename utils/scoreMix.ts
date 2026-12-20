@@ -1,17 +1,24 @@
 import type { Section } from '@/stores/songStore'
 
 export const scoreRate = 44100
-export interface Stroke { time: number, url: string, volume: number }
+export interface Stroke { channel?: string, time: number, url: string, volume: number }
 export interface ScoreSettings {
+	live?: boolean
 	bpm: number
 	delay: number
 	volume: number
 	sounds: (string | null)[][]
 }
 
+export function channelId(section: string, track: string) {
+	return JSON.stringify([section, track])
+}
+
 export function compileStrokes(section: Section, settings: ScoreSettings) {
 	const events: Stroke[] = []
 	for (const instrument of section.instruments) {
+		const channel = settings.live ? { channel: channelId(section.id, instrument.id) } : {}
+		const volume = settings.live ? 1 : instrument.vol
 		let time = 0
 		for (const [row, line] of instrument.noteLines.entries()) {
 			for (const [beat, group] of line.entries()) {
@@ -21,15 +28,15 @@ export function compileStrokes(section: Section, settings: ScoreSettings) {
 					const slotMs = noteMs / hits.length
 					for (const [sub, hit] of hits.entries()) {
 						const url = hit && settings.sounds[instrument.type]?.[hit]
-						if (url && instrument.vol) {
+						if (url && volume) {
 							const hand = instrument.sticking?.[`${row}:${beat}:${index}:${sub}`]
 							if (hand === 'iD' || hand === 'dI') {
 								events.push({
 									time: time - Math.min(settings.delay, slotMs / 3),
-									url, volume: instrument.vol * settings.volume
+									...channel, url, volume: volume * settings.volume
 								})
 							}
-							events.push({ time, url, volume: instrument.vol })
+							events.push({ ...channel, time, url, volume })
 						}
 						time += slotMs
 					}

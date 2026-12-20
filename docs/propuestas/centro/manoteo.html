@@ -1,0 +1,42 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manoteo · Timba</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:var(--foreground,#24211f);font:14px var(--font-sans,system-ui)}button{color:inherit;font:inherit;cursor:pointer;background:transparent;border:0}svg{display:block;flex:none}#pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pair{display:flex;flex-direction:column;align-items:stretch;border:1px solid var(--border,#ddd);border-radius:var(--radius,12px);padding:14px 10px;gap:12px}.pair[aria-pressed=true]{border-color:#e47c44;box-shadow:inset 0 0 0 1px #e47c44}.pair strong{font-size:14px}.duo,.row,.sample,header,.key{display:flex;align-items:center;justify-content:center}.duo{gap:12%}.key{flex-direction:column;gap:4px;font-weight:650;font-size:12px}.pair small{color:inherit;opacity:.82;font-size:12px;line-height:1.35}.pair svg{width:52px;height:52px}header{justify-content:space-between;margin:18px 0 12px;flex-wrap:wrap;gap:8px}header button{padding:7px 10px;font-size:13px;border-radius:6px}header button[aria-pressed=true]{background:var(--secondary,#eee);font-weight:bold}.row{gap:5px;flex-wrap:wrap}.row .key{border:1px solid var(--border,#ddd);border-radius:7px;width:46px;height:54px}.sample{margin:16px 0 4px;gap:0}.sample .key{width:40px;padding:5px 0;border-left:1px solid var(--border,#ddd)}.sample .key:nth-child(odd){border-color:#e47c44}.sample .key:last-child{border-right:1px solid var(--border,#ddd)}.sample .key:nth-child(odd) b{color:#c56129}b{font-size:11px}button:focus-visible{outline:2px solid #e47c44;outline-offset:2px}
+@media(max-width:440px){.pair{padding:11px 5px}.pair svg{width:42px;height:42px}.pair strong{font-size:13px}.duo{gap:10%}}
+</style>
+<div id="pairs"></div>
+<header><strong id="caption"></strong><div id="scale"><button>16 px</button><button aria-pressed="true">21 px</button><button>28 px</button></div></header>
+<div class="row"></div><div class="sample"></div>
+<script>
+const palm='M8 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6.5a1.5 1.5 0 0 1 3 0V12 7a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7c-3 0-5-1.6-6.5-4L3 12.5c-1.2-2 1.2-3.5 2.7-2L8 13Z'
+const path=(d,w=1.8)=>'<path d="'+d+'" stroke-width="'+w+'"/>'
+const fill=d=>'<path d="'+d+'" stroke="none" fill="currentColor"/>'
+const tips=path('M9.5 5v2M12.5 3v3M15.5 4.5V7M18.5 7v1.5',2.4)
+const marks=path('M5 10V6M10 8V3M15 8V4M20 11V7',3.3)
+const palmBase=fill('M8 16Q13 14 19.5 16Q18 22 13 22Q9 22 8 16')
+const profile=path('M2 9l5 2 11-2q4-.6 4 2l-11 5q-3 1-5-1l-4-2')
+const line=path('M2 22h20',1.5)
+const designs=[
+['A · Zona de apoyo','La misma mano con la zona de contacto marcada.',path(palm,1.5)+palmBase,path(palm,1.5)+tips],
+['B · Balanceo','La mano de perfil bascula sobre el parche.',line+'<g transform="rotate(-16 9 16) translate(0 1)">'+profile+'</g>'+path('M6 20h5',2.6),line+'<g transform="rotate(27 8 13)">'+profile+'</g>'+path('M17 20h4',2.6)],
+['C · Huella','Solo la parte de la mano que toca el parche.',fill('M3 13Q12 8 21 13Q20 21 12 21Q4 21 3 13'),marks],
+['D · Mano y dedos','Conserva la mano y cambia los tres puntos por dedos.',path(palm),marks+path('M4 14q1 7 8 7t8-7',1.9)]
+]
+const svg=(art,n)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">'+art+'</svg>'
+const key=(art,label,n)=>'<span class="key">'+svg(art,n)+'<b>'+label+'</b></span>'
+let sel=3,size=21
+const panel=document.getElementById('pairs')
+panel.innerHTML=designs.map(([title,desc,h,f])=>'<button class="pair"><strong>'+title+'</strong><span class="duo">'+key(h,'H',52)+key(f,'F',52)+'</span><small>'+desc+'</small></button>').join('')
+function draw(){
+const [title,,h,f]=designs[sel]
+document.getElementById('caption').textContent=title
+panel.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',sel===i))
+document.querySelectorAll('#scale button').forEach(b=>b.setAttribute('aria-pressed',parseInt(b.textContent)===size))
+const x=path('M6 6l12 12M6 18L18 6',2.2),s=path('M14 2A10 10 0 1 0 22 11Q16 11 17 7Q13 7 14 2Z M8 9h.1M8 15h.1M14 16h.1',2),o=path('M4 12h16',2.2)
+document.querySelector('.row').innerHTML=[x,s,o,h,f].map((art,i)=>key(art,'BSOHF'[i],size)).join('')
+document.querySelector('.sample').innerHTML=[h,f,s,f,h,f,o,o].map((art,i)=>key(art,'DIDIDIDI'[i],size)).join('')
+}
+panel.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{sel=i;draw()})
+document.querySelectorAll('#scale button').forEach(b=>b.onclick=()=>{size=parseInt(b.textContent);draw()})
+draw()
+</script></html>

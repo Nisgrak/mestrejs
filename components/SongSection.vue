@@ -1,80 +1,105 @@
 <template>
 	<div
 		v-if="section"
-		class="section flex w-full flex-col rounded-lg border-1 p-3 md:p-5"
-		:class="horizontalView ? 'md:w-max' : ''"
+		class="section flex w-full flex-col min-w-0 bg-white p-2 md:p-4"
+		:class="{ 'one-voice': oneVoice, 'is-reading': reading, 'is-horizontal': horizontalView, 'is-mobile': mobile, 'is-compact': reading || overview }"
 	>
-		<div class="flex flex-wrap">
-			<div
-				ref="sectionControlsRef"
-				class="mb-3 flex items-center gap-1.5 md:mb-5 md:gap-3"
-				:style="sectionControlsStyle"
-				:class="{
-					'w-[320px] flex-nowrap overflow-x-auto bg-white py-2 lg:w-[600px]': horizontalView,
-					'w-full flex-nowrap': !horizontalView
-				}"
-			>
-				<UInput
-					class="min-w-0 flex-1 font-medium"
-					:class="horizontalView ? 'text-base md:w-44 md:flex-none md:shrink-0' : 'text-base md:w-72 md:text-xl md:flex-none'"
-					:ui="{ base: 'min-w-0 truncate' }"
-					:model-value="section.name"
-					@update:model-value="emit('update:section', Object.assign(section, { name: $event }))"
-					aria-label="Nombre de la sección"
-				/>
-
-				<div
-					class="flex h-8 shrink-0 items-center gap-0 overflow-hidden rounded-md border border-slate-200 md:h-9"
-				>
-					<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir sección'">
-						<UButton
-							class="h-full rounded-none rounded-l-md"
-							color="primary"
-							:disabled="section.instruments.length == 0"
-							:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
-							@click="playing ? pause() : play()"
-							:aria-label="playing ? 'Pausar reproducción' : 'Reproducir sección'"
-						/>
-					</UTooltip>
-					<UTooltip text="Añadir instrumento">
-						<UButton
-							class="h-8 px-2 md:h-9"
-							icon="i-lucide-plus"
-							variant="ghost"
-							@click="addInstrument"
-							aria-label="Añadir instrumento"
-						/>
-					</UTooltip>
-					<UDropdownMenu :items="beatMenuItems">
-						<UButton
-							class="h-8 px-2 md:h-9"
-							variant="ghost"
-							:aria-label="`Compás ${section.beat.name}`"
-						>
-							{{ section.beat.name }}
-						</UButton>
-					</UDropdownMenu>
-				</div>
-			</div>
-			<div class="flex-grow" />
-		</div>
-
-		<div ref="parentRef">
-			<InstrumentRow
-				v-for="(instrument, indexInstrument) in section.instruments"
-				:ref="instrumentsRefs.set"
-				:key="instrument.id"
-				:instrument="section.instruments[indexInstrument]"
-				:beat="section.beat"
-				:horizontal-view="horizontalView"
-				:sync-notes-scroll="syncNotesScroll"
-				:class="[`beat-${section.beat.name}`, 'mb-2 last:mb-0']"
-				@notes-scroll="syncInstrumentNotesScroll(indexInstrument, $event)"
-				@update:instrument="emit('update:section', Object.assign(section, { instruments: section.instruments.map((instrument, index) => index === indexInstrument ? $event : instrument) }))"
-				@duplicate="duplicateInstrument(indexInstrument)"
-				@remove="emit('update:section', Object.assign(section, { instruments: section.instruments.filter((_, index) => index !== indexInstrument) }))"
+		<div class="section-controls flex items-center gap-1.5">
+			<h2 v-if="reading" class="min-w-0 flex-1 text-lg font-bold [overflow-wrap:anywhere]">{{ section.name || 'Sin nombre' }} <small class="font-normal text-slate-600">{{ section.beat.name }}</small></h2>
+			<UInput v-else
+				class="min-w-0 flex-1 font-medium"
+				:ui="{ base: 'min-w-0 truncate' }"
+				:model-value="section.name"
+				@update:model-value="emit('update:section', Object.assign(section, { name: $event }))"
+				aria-label="Nombre de la sección"
 			/>
+
+			<div
+				class="section-actions flex h-10 shrink-0 items-center gap-0 overflow-hidden rounded-md border border-slate-200 md:h-9"
+			>
+				<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir sección'">
+					<UButton
+						class="h-full rounded-none rounded-l-md"
+						color="primary"
+						:disabled="!section.instruments.length || (songStore.playing && !playing)"
+						:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
+						@click="playing ? pause() : play()"
+						:aria-label="playing ? 'Pausar reproducción' : 'Reproducir sección'"
+					/>
+				</UTooltip>
+				<UTooltip v-if="!reading && section.instruments.length" text="Añadir instrumento">
+					<UButton
+						class="h-8 px-2 md:h-9"
+						icon="i-lucide-plus"
+						variant="ghost"
+						@click="addInstrument"
+						aria-label="Añadir instrumento"
+					/>
+				</UTooltip>
+				<UDropdownMenu v-if="!reading" :items="beatMenuItems">
+					<UButton
+						class="h-8 px-2 md:h-9"
+						variant="ghost"
+						:aria-label="`Compás ${section.beat.name}`"
+					>
+						{{ section.beat.name }}
+					</UButton>
+				</UDropdownMenu>
+			</div>
+			<ScoreLayer v-if="!reading && section.instruments.length && (!mobile || horizontalView)" v-model="editing" />
+			<UButton v-if="mobile && section.instruments.length" class="mode-action" variant="soft"
+				:icon="reading ? 'i-lucide-pencil' : 'i-lucide-book-open'"
+				@click="() => { reading = !reading }">{{ reading ? 'Editar' : 'Leer' }}</UButton>
+			<UButton v-if="!mobile && section.instruments.length" icon="i-lucide-sliders-vertical"
+				:aria-expanded="mixerOpen" :variant="mixerOpen || soloAudio ? 'soft' : 'outline'"
+				@click="() => { mixerOpen = !mixerOpen }">Mezcla<span v-if="soloAudio"> · S</span></UButton>
 		</div>
+		<UButton v-if="!section.instruments.length" block variant="soft" icon="i-lucide-plus" @click="reading = false; addInstrument()">Añadir instrumento</UButton>
+		<template v-else>
+			<div class="score-options">
+				<ScoreLayer v-if="mobile && !reading && !horizontalView" v-model="editing" />
+				<strong v-if="oneVoice && reading" class="voice-title">{{ active.alias || songStore.instruments[active.type].name }}</strong>
+				<USelect v-else-if="reading" aria-label="Qué mostrar" class="voice-filter" :items="voiceOptions"
+					:model-value="solo ? active.id : 'all'" @update:model-value="filterVoice" />
+				<div v-else-if="mobile && !horizontalView" class="view-options">
+					<button v-for="n in zoomChoices" :key="n" :aria-label="zoomLabel(n)" :aria-pressed="zoom === n" @click="zoom = n">
+						{{ n * section.beat.beatsPerBar }}
+					</button>
+				</div>
+				<USelect v-if="mobile && active && !oneVoice" class="listen-select" :class="{ 'compact-listen': !horizontalView && !reading }" aria-label="Qué escuchar"
+					:items="listenOptions" :model-value="listening" @update:model-value="setListening">
+					<template v-if="!horizontalView && !reading" #default>
+						<UIcon :name="listening === 'minus' ? 'i-lucide-volume-x' : listening === 'solo' ? 'i-lucide-headphones' : 'i-lucide-volume-2'"
+							:class="listening === 'all' ? '' : 'text-primary'" class="size-5" />
+					</template>
+				</USelect>
+			</div>
+			<div class="studio" :class="{ 'with-mixer': !mobile && mixerOpen }">
+				<div ref="toolbar" v-show="!reading" class="writing-dock"></div>
+				<div class="ensemble">
+					<div class="score-line" :class="{ single: solo }" :style="{ gridTemplateColumns: gridColumns, columnGap: mobile && !horizontalView ? undefined : songStore.noteSpacing + 'px' }">
+						<InstrumentRow
+							v-for="(instrument, index) in section.instruments"
+							:key="instrument.id" :ref="instrumentsRefs.set"
+							v-show="!solo || instrument === active"
+							v-model:mode="mode"
+							v-model:editing="editing"
+							:instrument="instrument" :beat="section.beat" :reading="reading"
+							:toolbar="toolbar" :horizontal-view="horizontalView" :overview="overview"
+							:one-voice="oneVoice" :active="instrument === active" :marked="!oneVoice && instrument === active && (!reading || view !== 0)"
+							:show-hands="editing || showHands"
+							:columns="columns" :track="solo ? 0 : index" :tracks="solo ? 1 : section.instruments.length"
+							@activate="activate(instrument.id)"
+							@update:instrument="update(index,$event)"
+							@duplicate="duplicateInstrument(index)"
+							@move="moveInstrument(index, $event)"
+							@remove="emit('update:section', {...section, instruments: section.instruments.filter((_,i)=>i!==index)})"
+						/>
+					</div>
+				</div>
+				<SectionMixer v-if="!mobile" v-show="mixerOpen" :instruments="section.instruments" v-model:solo="soloAudio" @change="update" />
+			</div>
+		</template>
 
 		<UModal
 			v-model:open="showConfirmBeatModal"
@@ -83,7 +108,7 @@
 		>
 			<template #body>
 				<div class="grid gap-3">
-					<p>¿Vas a perder todas las notas de esta sección, estás seguro?</p>
+					<p>¿Quieres cambiar el compás?</p>
 					<div class="flex justify-end gap-2">
 						<UButton
 							color="neutral"
@@ -132,12 +157,12 @@
 </template>
 
 <script lang="ts" setup>
-import { type Beat, type Section } from '../stores/songStore';
+import { type Beat, type Section, type Instrument } from '../stores/songStore';
 import InstrumentRow from './InstrumentRow.vue';
-import { computed, nextTick, onBeforeUnmount, onMounted, type PropType, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, type PropType, ref, watch } from 'vue';
 import { useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
-import { dragAndDrop } from '@formkit/drag-and-drop/vue';
+
 import { createId } from '@/utils/id';
 import { prepareScore } from '@/utils/compositionAudio';
 import {
@@ -146,9 +171,24 @@ import {
 	getSharedAudioContext,
 	unlockAudioContext
 } from '@/utils/browserAudio';
-import { startScorePlayback } from '@/utils/scorePlayback'
+import { mixerLevels, startScorePlayback } from '@/utils/scorePlayback'
 import { emitAudioDebug } from '@/utils/audioDebug';
 
+const props = defineProps({
+	section: {
+		type: Object as PropType<Section>,
+		required: true,
+	},
+	horizontalView: {
+		type: Boolean,
+		required: true,
+	},
+	mobile: Boolean,
+	showHands: Boolean
+})
+
+const emit = defineEmits(['update:section'])
+const reading = defineModel<boolean>('reading', { default: false })
 let songStore = useSongStore()
 let playing = ref(false)
 const instrumentsRefs = useTemplateRefsList<InstanceType<typeof InstrumentRow>>()
@@ -156,23 +196,82 @@ const toast = useToast()
 const showConfirmBeatModal = ref(false)
 const showSelectInstrumentModal = ref(false)
 const pendingBeat = ref<Beat | null>(null)
-const sectionControlsOffset = ref(0)
-const SECTION_LEFT_BLEED_PX = 12
-const sectionControlsBaseScrollLeft = ref(0)
-const sectionControlsPinThreshold = ref(0)
-const sectionControlsStyle = computed(() => {
-	if (!props.horizontalView) {
-		return undefined
-	}
-
-	return {
-		transform: `translateX(${sectionControlsOffset.value}px)`,
-		willChange: 'transform'
+const toolbar = ref<HTMLElement>()
+const mixerOpen = defineModel<boolean>('mixerOpen', { default: false })
+const view = ref(0)
+const selectedId = ref('')
+const active = computed(() => props.section.instruments.find(t => t.id === selectedId.value) ?? props.section.instruments[0])
+const oneVoice = computed(() => props.section.instruments.length === 1)
+watch(oneVoice, single => {
+	if (single) {
+		view.value = 0
+		setListening('all')
 	}
 })
-let sectionControlsScrollTarget: HTMLElement | null = null
-let sectionControlsRafId = 0
-const sectionControlsRef = ref<HTMLElement | null>(null)
+const solo = computed(() => !oneVoice.value && reading.value && view.value === 2)
+const soloAudio = defineModel<string>('soloAudio', { default: '' })
+const excludedAudio = defineModel<string>('excludedAudio', { default: '' })
+watch(() => props.mobile, mobile => {
+	if (mobile && (soloAudio.value || excludedAudio.value)) selectedId.value = soloAudio.value || excludedAudio.value
+}, { immediate: true })
+const listening = computed(() => soloAudio.value ? 'solo' : excludedAudio.value ? 'minus' : 'all')
+function setListening(value: string) {
+	const id = active.value?.id ?? ''
+	soloAudio.value = value === 'solo' ? id : ''
+	excludedAudio.value = value === 'minus' ? id : ''
+}
+watch(() => active.value?.id, () => {
+	if (props.mobile) setListening(listening.value)
+})
+const levels = computed(() => mixerLevels([props.section], { [props.section.id]: soloAudio.value }, { [props.section.id]: excludedAudio.value }))
+watch(levels, next => sectionPlaybackSource?.setLevels(next))
+const editing = ref(false)
+watch(reading, () => { editing.value = false })
+const mode = ref<'cycle' | 'paint'>('cycle')
+const zoom = ref(props.section.beat.numOfGroups === 2 ? 1 : 2)
+function zoomLabel(n: number) {
+	return n * props.section.beat.beatsPerBar + (n === props.section.beat.numOfGroups ? ' · Vista' : n === 1 ? ' · Zoom' : ' · Mitad')
+}
+const zoomChoices = computed(() => props.section.beat.numOfGroups === 2 ? [2,1] : [4,2,1])
+const overview = computed(() => !reading.value && !editing.value && props.mobile && !props.horizontalView && zoom.value === props.section.beat.numOfGroups)
+const columns = computed(() => reading.value || !props.mobile || props.horizontalView ? props.section.beat.numOfGroups : zoom.value)
+const gridColumns = computed(() => {
+	const count = props.horizontalView ? Math.max(1, ...(solo.value ? [active.value] : props.section.instruments).map(t => t.noteLines.length)) * columns.value : columns.value
+	const width = props.horizontalView ? props.section.beat.beatsPerBar * 46 + 'px' : 'minmax(0,1fr)'
+	return (oneVoice.value ? '' : props.horizontalView ? '98px' : props.mobile ? 'min(20%, 86px)' : '100px') + ' repeat(' + count + ',' + width + ')'
+})
+const voiceOptions = computed(() => [
+	{ value: 'all', label: 'Ver todos' },
+	...props.section.instruments.map(item => ({ value: item.id, label: 'Ver solo ' + item.alias }))
+])
+const listenOptions = computed(() => [
+	{ value: 'all', label: 'Oír todo' },
+	{ value: 'solo', label: 'Solo ' + active.value?.alias },
+	{ value: 'minus', label: 'Sin ' + active.value?.alias }
+])
+function filterVoice(id: string) {
+	if (id !== 'all') selectedId.value = id
+	view.value = id === 'all' ? 0 : 2
+}
+function pick(id: string) {
+	selectedId.value = id
+	if (reading.value && !view.value) view.value = 1
+}
+function activate(id: string) {
+	if (oneVoice.value) return
+	if (reading.value && view.value === 1 && active.value?.id === id) { view.value = 0; return }
+	pick(id)
+}
+function update(index: number, instrument: Instrument) {
+	const instruments = props.section.instruments.slice()
+	instruments[index] = instrument
+	emit('update:section', {...props.section, instruments})
+}
+watch(() => props.section.beat.name, () => {zoom.value = props.section.beat.numOfGroups === 2 ? 1 : 2})
+watch(() => props.section.instruments, items => {
+	if (!items.some(t => t.id === excludedAudio.value)) excludedAudio.value = ''
+	if (!items.some(t => t.id === soloAudio.value)) soloAudio.value = ''
+})
 type SectionPlaybackEvent = {
 	startMs: number
 	endMs: number
@@ -327,16 +426,21 @@ function setInstrumentPlaybackEvent(instrumentIndex: number, event: SectionPlayb
 	return true
 }
 
-function syncPlaybackTime(offsetMs: number, followScroll = false) {
+function syncPlaybackTime(offsetMs: number) {
 	const eventsByInstrument = playbackEventsByInstrument.value
+	const activeIndex = props.section.instruments.indexOf(active.value)
+	const followActive = solo.value || ((props.horizontalView || (reading.value && view.value === 1)) && !!findPlaybackEvent(eventsByInstrument[activeIndex] || [], offsetMs))
+	let following = false
 
 	for (let indexInstrument = 0; indexInstrument < eventsByInstrument.length; indexInstrument++) {
 		const event = findPlaybackEvent(eventsByInstrument[indexInstrument], offsetMs)
 		const changed = setInstrumentPlaybackEvent(indexInstrument, event)
 		const instrumentRow = instrumentsRefs.value[indexInstrument]
 
-		if (changed && followScroll && indexInstrument === 0 && event && instrumentRow && typeof instrumentRow.scrollToNote === 'function') {
-			instrumentRow.scrollToNote(event.noteIndex, props.syncNotesScroll)
+		// Follow one track at a time, handing off when a shorter instrument ends.
+		if (!following && event && instrumentRow && (!followActive || props.section.instruments[indexInstrument] === active.value)) {
+			following = true
+			if (changed) instrumentRow.scrollToNote(event.noteIndex)
 		}
 	}
 }
@@ -399,7 +503,7 @@ function runSectionPlaybackFrame(runId: number) {
 			audioContextTime: sectionAudioContext?.currentTime
 		})
 	}
-	syncPlaybackTime(playheadMs, props.horizontalView)
+	syncPlaybackTime(playheadMs)
 	sectionPlaybackAnimationFrame = requestAnimationFrame(() => runSectionPlaybackFrame(runId))
 }
 
@@ -418,7 +522,8 @@ async function startSectionPlaybackWithWebAudio(runId: number) {
 	if (audioContext.state !== 'running') {
 		throw new Error(`AudioContext did not start: ${audioContext.state}`)
 	}
-	const score = await prepareScore([{ id: props.section.id, sectionId: props.section.id, repeats: 1 }], [props.section], songStore.bpm, songStore)
+	const section = props.section
+	const score = await prepareScore([{ id: section.id, sectionId: section.id, repeats: 1 }], [section], songStore.bpm, songStore, { live: true })
 
 	if (runId !== sectionPlaybackRunId || !playing.value) {
 		emitAudioDebug('section', 'web audio start aborted after buffer', { sectionId: props.section.id, runId, sectionPlaybackRunId, playing: playing.value })
@@ -427,9 +532,9 @@ async function startSectionPlaybackWithWebAudio(runId: number) {
 
 	sectionPlaybackSource = startScorePlayback(audioContext, score, songStore.repeat, () => {
 		if (runId === sectionPlaybackRunId) finishSectionPlayback()
-	})
+	}, levels.value)
 	sectionPlaybackStartedAtSec = sectionPlaybackSource.downbeat
-	syncPlaybackTime(0, props.horizontalView)
+	syncPlaybackTime(0)
 	emitAudioDebug('section', 'web audio source started', { sectionId: props.section.id, startAt: sectionPlaybackStartedAtSec, ...getAudioContextDiagnostics(audioContext) })
 	sectionDebugFrameCount = 0
 	sectionPlaybackAnimationFrame = requestAnimationFrame(() => runSectionPlaybackFrame(runId))
@@ -523,22 +628,12 @@ function confirmBeatChange() {
 	pendingBeat.value = null
 }
 
-function syncInstrumentNotesScroll(sourceIndex: number, scrollLeft: number) {
-	if (props.syncNotesScroll) {
-		sectionControlsOffset.value = Math.max(0, scrollLeft)
-	}
-
-	if (!props.syncNotesScroll) {
-		return
-	}
-
-	instrumentsRefs.value.forEach((rowRef, index) => {
-		if (index === sourceIndex || !rowRef || typeof rowRef.setNotesScrollLeft !== 'function') {
-			return
-		}
-
-		rowRef.setNotesScrollLeft(scrollLeft)
-	})
+function moveInstrument(index: number, direction: number) {
+	const instruments = [...props.section.instruments]
+	const [item] = instruments.splice(index, 1)
+	instruments.splice(index + direction, 0, item)
+	pick(item.id)
+	emit('update:section', { ...props.section, instruments })
 }
 
 function duplicateInstrument(indexInstrument: number) {
@@ -562,85 +657,15 @@ function duplicateInstrument(indexInstrument: number) {
 	}))
 }
 
-function handleSectionControlsScroll() {
-	if (!sectionControlsScrollTarget) {
-		return
-	}
-
-	if (!sectionControlsScrollTarget.isConnected) {
-		bindSectionControlsScroll()
-		return
-	}
-
-	if (sectionControlsRafId) {
-		return
-	}
-
-	sectionControlsRafId = requestAnimationFrame(() => {
-		updateSectionControlsOffset()
-		sectionControlsRafId = 0
-	})
-}
-
-function updateSectionControlsOffset() {
-	if (!props.horizontalView || !sectionControlsRef.value) {
-		sectionControlsOffset.value = 0
-		return
-	}
-
-	if (props.syncNotesScroll) {
-		if (sectionControlsScrollTarget) {
-			sectionControlsOffset.value = Math.max(0, sectionControlsScrollTarget.scrollLeft)
-		}
-		return
-	}
-	if (!sectionControlsScrollTarget) {
-		sectionControlsOffset.value = 0
-		return
-	}
-
-	const deltaScroll = sectionControlsScrollTarget.scrollLeft - sectionControlsBaseScrollLeft.value
-	sectionControlsOffset.value = Math.max(0, deltaScroll - sectionControlsPinThreshold.value)
-}
-
-function unbindSectionControlsScroll() {
-	if (!sectionControlsScrollTarget) {
-		return
-	}
-
-	sectionControlsScrollTarget.removeEventListener('scroll', handleSectionControlsScroll)
-	sectionControlsScrollTarget = null
-}
-
-function bindSectionControlsScroll() {
-	unbindSectionControlsScroll()
-	sectionControlsOffset.value = 0
-
-	if (!props.horizontalView) {
-		return
-	}
-
-	nextTick(() => {
-		const target = parentRef.value?.closest('[data-notes-scroll-root]') as HTMLElement | null
-		if (!target) {
-			return
-		}
-
-		sectionControlsScrollTarget = target
-		sectionControlsBaseScrollLeft.value = target.scrollLeft
-		sectionControlsPinThreshold.value = Math.max(0, sectionControlsRef.value?.getBoundingClientRect().left ?? 0) - SECTION_LEFT_BLEED_PX
-		updateSectionControlsOffset()
-		target.addEventListener('scroll', handleSectionControlsScroll, { passive: true })
-	})
-}
-
 let createInstrument = (indexInstrument: number) => {
+	const id = createId()
+	pick(id)
 
 	emit('update:section', Object.assign(props.section, {
 		instruments: [
 			...props.section.instruments, {
 				alias: songStore.instruments[indexInstrument].name,
-				id: createId(),
+				id,
 				lines: 1,
 				vol: 1,
 				type: indexInstrument,
@@ -655,32 +680,6 @@ let createInstrument = (indexInstrument: number) => {
 
 
 
-let props = defineProps({
-	section: {
-		type: Object as PropType<Section>,
-		required: true,
-	},
-	horizontalView: {
-		type: Boolean,
-		required: true,
-	},
-	syncNotesScroll: {
-		type: Boolean,
-		required: true,
-	}
-})
-
-let instruments = computed({
-	get: () => props.section.instruments,
-	set: (value) => emit('update:section', Object.assign(props.section, { instruments: value }))
-})
-
-let emit = defineEmits(['update:section'])
-
-let parentRef = ref<HTMLElement | undefined>(undefined)
-
-watch(() => [props.horizontalView, props.syncNotesScroll], bindSectionControlsScroll, { immediate: true })
-
 watch(() => songStore.repeat, (repeat) => {
 	if (sectionPlaybackSource) {
 		sectionPlaybackSource.loop = repeat
@@ -690,35 +689,7 @@ watch(() => songStore.repeat, (repeat) => {
 onBeforeUnmount(() => {
 	if (playing.value) pause()
 	clearPlaybackHighlights()
-	unbindSectionControlsScroll()
-	if (sectionControlsRafId) {
-		cancelAnimationFrame(sectionControlsRafId)
-		sectionControlsRafId = 0
-	}
-	if (typeof window !== 'undefined') {
-		window.removeEventListener('resize', bindSectionControlsScroll)
-		window.removeEventListener('orientationchange', bindSectionControlsScroll)
-	}
 })
-
-onMounted(() => {
-	if (typeof window === 'undefined') {
-		return
-	}
-
-	window.addEventListener('resize', bindSectionControlsScroll)
-	window.addEventListener('orientationchange', bindSectionControlsScroll)
-	nextTick(() => {
-		bindSectionControlsScroll()
-	})
-})
-
-// dragAndDrop({
-// 	parent: parentRef,
-// 	values: instruments,
-// 	dragHandle: ".instrument-handle",
-// })
-
 
 defineExpose({
 	getPlayingLength,
@@ -729,5 +700,3 @@ defineExpose({
 	idSection: () => props.section.id
 })
 </script>
-
-<style></style>

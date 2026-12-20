@@ -1,0 +1,86 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Faro do Sul · Lupa</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:0 10px 24px;max-width:980px;color:#19282e;background:#fffefa;font:14px system-ui;--accent:#006956;font-variant-numeric:tabular-nums}
+header,nav,footer,.row{display:flex;align-items:center;gap:5px}header{justify-content:space-between;padding:11px 0 7px}b{font-size:20px;letter-spacing:-.7px}small{display:block;font-size:12px;color:#526569;margin-top:3px}button,select{font:bold 13px system-ui;background:#ecf0ed;border:0;border-radius:6px;color:inherit;min-height:40px;padding:0 9px;cursor:pointer;touch-action:manipulation}
+button:hover{outline:1px solid #006956}.on,#play{background:var(--accent);color:white}#play{min-width:76px}nav{justify-content:space-between;position:sticky;top:0;padding:5px 0 7px;background:#fffefa;z-index:2;flex-wrap:wrap;border-bottom:1px solid #bac8c5}select{max-width:30%;padding:0 3px}article{margin:12px auto}h3{margin:0;font-size:14px}h3 span{font-size:12px;color:#48625b;font-weight:500;float:right}
+.grid{display:grid;grid-template-columns:16% repeat(4,21%);align-items:stretch;border-bottom:1px solid #b1c2bc}.grid>*{display:flex;justify-content:center;align-items:center}.grid strong{justify-content:start;padding-left:1px;font-size:clamp(10px,3vw,14px)}
+.group{padding:0;background:none;color:inherit;font-weight:600;min-height:30px;border-radius:0;border-top:1px solid #d6dfdb;border-left:1px solid #b6c6bf}.group.alt{background:#edf1ed}
+.group>span{display:flex;flex:1;align-self:stretch;align-items:center;justify-content:space-evenly;min-width:0;font-size:clamp(13px,4vw,20px)}
+em{text-align:center;font-style:normal;flex:1;line-height:1}.group em:only-child{}i{display:block;color:#126957;font:600 clamp(10px,3vw,14px)/1 system-ui;margin-top:2px}.dual em,.dual i{font-size:clamp(8px,2.4vw,14px)}.mine{background:#d6eee4!important}.meter{font-size:12px;line-height:20px;color:#435b55}.group.chosen{box-shadow:inset 0 0 0 2px var(--accent)}
+.row{gap:2px;margin:3px 0}.row button:first-child{width:20%;text-align:left;padding:0 4px;font-size:12px}.row .cell{padding:0;flex:1;min-width:0;display:flex;align-items:center;min-height:48px;font-size:21px;border-radius:5px}.row .cell:nth-child(4n+2){background:#d9e3de}.row .cell i{font-size:14px}.row .cell.pick{box-shadow:inset 0 0 0 2px #007b65}.live{background:#ffcf74!important;color:#221f15!important}.strip{display:flex;gap:3px;margin:8px 0}.strip button{flex:1;padding:0 3px}.palette{font-size:19px;height:46px}.hint{color:#485b56;line-height:1.45;font-size:13px;margin:8px 0}footer{margin-top:11px;flex-wrap:wrap}footer strong{margin-right:auto}.part .group{min-height:52px}.part .grid{grid-template-columns:repeat(4,25%)}.part .grid strong{display:none}.part .group>span{font-size:clamp(16px,5vw,24px)}.part .group i{font-size:14px}.part .dual i{font-size:10px}
+@media(min-width:740px){body{padding:8px 22px}.grid{grid-template-columns:12% repeat(4,22%)}.group{min-height:44px}.row button:first-child{width:12%}.strip button{max-width:140px}.row .cell{min-height:55px}.dual em{font-size:16px}}
+.meter span{flex:1;text-align:center}.meter span:first-child{font-weight:bold}
+@media(max-width:365px){nav{gap:3px}nav button,nav select{padding:0 4px;font-size:12px}nav select{max-width:26%}.strip button{font-size:12px}.strip .palette{font-size:18px}}
+@media(min-width:740px) and (max-height:510px){header,nav,.strip{padding:2px 0;margin:0}body{padding:0 8px}article{margin:4px 0}.group{min-height:36px}.row .cell{min-height:41px}body:has(.row) article{display:none}footer{margin-top:4px}.palette{height:40px}}
+</style>
+<header><div><b>Faro do Sul</b><small>Base · 4/4 · 96 BPM</small></div><button id="play">Escuchar</button></header>
+<nav id="menu"></nav><main id="sheet"></main>
+<script>
+(()=>{
+const base=[[["X","","−","X","X","","X","−","X","","−","X","X","","−",""],["","","X","","O","","","","","","X","","O","","","X"],["B","","H","F","","","S","","B","","H","F","","","S",""],["X","","","","O","","","","X","","","","O","","",""]],[["X","","−","X","X","","−","","X","","X","−","X","","X","X"],["","","X","","O","","","X","","","","O","X","X","",""],["B","","H","F","","","S","","","O","H","F","S","","","O"],["X","","","","O","","","","X","","","O","X","","",""]],[["X","","","X","","X","","XX","X","","−","X","X","","","−"],["O","","","","","X","","X","O","","","X","X","","−",""],["B","","","S","","H","","F","B","","S","","H","F","S",""],["X","","","","","","","","O","","","","X","","","O"]],[["X","X","","X","","","X","X","X","","","X","X","","",""],["O","O","","X","","","X","X","O","","","X","X","","",""],["B","S","","S","","","H","F","B","","","S","B","","",""],["X","","","X","","","","","X","","","X","X","","",""]]];
+const names=['Caixa','Repique','Timba','Surdo'],sets=['X−','X−O','BSOHF','XO−'],el=s=>document.querySelector(s),wide=matchMedia('(min-width:740px)')
+let manual=false;let score=base.map(m=>m.map(a=>{let k=0;return a.map(s=>({s,h:[...s].map(()=>k++%2?'I':'D')}))})),edit=false,view=0,who=0,m=0,p=0,n=0,hand=false,brush=['X','X','B','X'],side='D',cycle=!wide.matches,log=[],timer,ctx,pos=0
+function button(txt,action,on=false,cls=''){return '<button class="'+cls+(on?' on':'')+'" data-key="'+action+'">'+txt+'</button>'}
+function symbols(x){return x.s?[...x.s].map((s,j)=>'<em>'+s+'<i>'+(x.h[j]||'&nbsp;')+'</i></em>').join(''):'<em style="color:#90a29c">·<i>&nbsp;</i></em>'}
+function bar(q){
+let a='<article class="'+(!edit&&view===2?'part':'')+'"><h3>Compás '+(q+1)+'<span>'+(edit?(wide.matches?'Compás entero':'Pulso '+(p+1)+' ampliado'):view===2?names[who]:'')+'</span></h3><div class="grid"><strong></strong>'+[1,2,3,4].map(t=>'<div class="meter"><span>'+t+'</span><span>e</span><span>y</span><span>a</span></div>').join('')
+score[q].forEach((row,t)=>{
+if(!edit&&view===2&&t!==who)return
+let cl=(edit||view===1)&&who===t?' mine':''
+a+='<strong class="'+cl+'">'+names[t]+'</strong>'
+for(let g=0;g<4;g++)a+=button(row.slice(g*4,g*4+4).map((x,j)=>'<span class="'+(x.s.length>1?'dual':'')+'" data-time="'+(q*16+g*4+j)+'">'+symbols(x)+'</span>').join(''),'focus '+q+' '+g+' '+t,false,'group'+cl+(g%2?' alt':'')+(edit&&p===g?' chosen':''))
+})
+return a+'</div></article>'}
+function select(label,arr,val){return '<select aria-label="'+label+'" id="'+label+'">'+arr.map((s,j)=>'<option value="'+j+'" '+(val===j?'selected':'')+'>'+s+'</option>').join('')+'</select>'}
+function draw(){
+el('#play').textContent=timer?'Detener':edit?'Oír compás':'Oír sección'
+el('#menu').innerHTML=button('Leer','read',!edit)+button('Escribir','write',edit)+(edit?select('modo',['Pincel','Por toque'],+cycle)+button('Deshacer','undo'):select('vista',['Todos','Destacar','Solo mi parte'],view)+select('parte',names,who))
+if(!edit){el('#sheet').innerHTML=score.map((_,j)=>bar(j)).join('')+'<p class="hint">Toca un pulso para destacar su instrumento. La escucha incluye las cuatro voces.</p>';return}
+let x=score[m][who][n]
+let a='<div class="strip">'+score.map((_,j)=>button('Compás '+(j+1),'bar '+j,j===m)).join('')+'</div>'+bar(m)
+a+=wide.matches?'':'<div class="strip">'+[0,1,2,3].map(j=>button('Pulso '+(j+1),'pulse '+j,p===j)).join('')+'</div>'
+a+=score[m].map((row,t)=>'<div class="row">'+button(names[t],'track '+t,t===who)+row.map((z,j)=>!wide.matches&&Math.floor(j/4)!==p?'':'<button data-time="'+(16*m+j)+'" class="cell '+(z.s.length===2?'dual ':'')+(j===n&&t===who?'pick':'')+'" data-key="hit '+t+' '+j+'">'+symbols(z)+'</button>').join('')+'</div>').join('')
+a+='<footer><strong>'+names[who]+'</strong>'+button('Golpes','notes',!hand)+button('Manos','hands',hand)+button(x.s.length===2?'Unir':'Dividir','split')+'</footer>'
+a+='<div class="strip">'+[...(hand?'DI':sets[who])+'·'].map(z=>button(z,'tool '+z,z===(hand?side:brush[who]),'palette')).join('')+'</div>'
+if(x.s.length===2)a+='<div class="strip">'+[0,1].map(j=>button('Aplicar a '+(j+1),'sub '+j)).join('')+'</div>'
+el('#sheet').innerHTML=a+'<p class="hint">'+(hand?'Elige D o I y toca los golpes. El punto quita la mano.':cycle?'Toca para recorrer los sonidos y el silencio. Elegir un símbolo activa el pincel.':'Toca para colocar el sonido elegido. Cada instrumento recuerda su pincel.')+'</p>'
+}
+function save(){log.push(JSON.stringify(score))}
+document.onchange=e=>{let v=+e.target.value;if(e.target.id==='vista')view=v;else if(e.target.id==='modo'){manual=true;cycle=!!v}else{who=v;if(!view)view=1};draw()}
+document.onclick=e=>{
+let k=e.target.closest('[data-key]')?.dataset.key;if(!k)return
+let [cmd,v,w,u]=k.split(' '),j=+v
+if(cmd==='read'||cmd==='write')window.stopDemo();if(cmd==='read')edit=false
+if(cmd==='write')edit=true
+if(cmd==='hands'||cmd==='notes')hand=cmd==='hands'
+if(cmd==='undo'&&log.length)score=JSON.parse(log.pop())
+if(cmd==='tool'){manual=true;if(hand)side=v;else{brush[who]=v;cycle=false}}
+if(cmd==='focus'){m=j;p=+w;n=p*4;who=+u;if(!edit&&view===0)view=1}
+if(cmd==='pulse'){p=j;n=p*4}
+if(cmd==='bar'){m=j;pos=m*16}
+if(cmd==='track')who=j
+if(cmd==='hit'){who=j;n=+w;p=Math.floor(n/4)}
+let x=score[m][who][n]
+if(cmd==='split'&&x.s){save();x.s=x.s.length===2?x.s[0]:x.s+x.s;x.h=x.h.slice(0,1)}
+if(cmd==='sub'||cmd==='hit'&&x.s.length<2){
+save();let z=cmd==='sub'?j:0
+if(hand){if(x.s)x.h[z]=side==='·'?'':side}
+else{let a=sets[who],ch=cycle&&cmd==='hit'?a[a.indexOf(x.s)+1]||'·':brush[who]
+let ar=[...x.s];if(ch==='·'){ar.splice(z,1);x.h.splice(z,1)}else ar[z]=ch;x.s=ar.join('')}
+}
+draw()}
+function tick(){
+document.querySelectorAll('.live').forEach(e=>e.classList.remove('live'))
+document.querySelectorAll('[data-time="'+pos+'"]').forEach(e=>e.classList.add('live'))
+score[pos>>4].forEach((row,t)=>[...row[pos%16].s].forEach((s,j)=>{
+if(window.parent.previewHit?.(ctx,t,s,j*.078))return
+const osc=ctx.createOscillator(),gain=ctx.createGain(),start=ctx.currentTime+j*.078
+osc.frequency.value=[530,330,210,90][t]+sets[t].indexOf(s)*56;osc.type=t===0?'triangle':'sine'
+gain.gain.setValueAtTime(.17,start);gain.gain.exponentialRampToValueAtTime(.001,start+.12)
+osc.connect(gain);gain.connect(ctx.destination);osc.start(start);osc.stop(start+.13)}))
+pos=edit?m*16+(pos+1)%16:(pos+1)%64}
+el('#play').onclick=()=>{if(timer){clearInterval(timer);timer=null;document.querySelectorAll('.live').forEach(e=>e.classList.remove('live'))}else{ctx??=new AudioContext();ctx.resume();pos=edit?m*16:0;tick();timer=setInterval(tick,156.25)}el('#play').textContent=timer?'Detener':edit?'Oír compás':'Oír sección'}
+window.stopDemo=()=>{if(timer)el('#play').click()}
+wide.onchange=()=>{if(!manual)cycle=!wide.matches;draw()};draw()
+})()
+</script></html>

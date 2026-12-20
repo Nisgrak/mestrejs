@@ -34,12 +34,13 @@ export function pruneSticking(instrument: Instrument): Instrument {
 	return result
 }
 
-export function alternateHands(instrument: Instrument): Instrument {
+export function alternateHands(instrument: Instrument, first: 'D' | 'I' = 'D'): Instrument {
 	const sticking: Record<string, Sticking> = {}
 	hitKeys(instrument).forEach((key, index) => {
 		const previous = instrument.sticking?.[key]
 		const flam = previous === 'iD' || previous === 'dI'
-		sticking[key] = index % 2 ? (flam ? 'dI' : 'I') : (flam ? 'iD' : 'D')
+		const side = index % 2 ? opposite[first] : first
+		sticking[key] = withMordente(side, flam)
 	})
 	return { ...instrument, sticking }
 }

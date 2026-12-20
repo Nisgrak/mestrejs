@@ -5,12 +5,12 @@ import { expect, test, type Page } from '@playwright/test'
 
 const id = '00000000-0000-4000-8000-000000000001'
 
-async function openScore(page: Page, rows: number[], lastGroup: (number | number[])[] = [0, 0, 1, 2]) {
+async function openScore(page: Page, rows: number[], lastGroup: (number | number[])[] = [0, 0, 1, 2], instrument = { type: 0, alias: 'Alfaia' }) {
 	const song = rows.map((lines, index) => ({
 		id: String(index + 1), name: `Parte ${index + 1}`,
 		beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 4 },
 		instruments: [{
-			id: `alfaia-${index}`, type: 0, alias: 'Alfaia', lines, vol: 1,
+			id: `track-${index}`, ...instrument, lines, vol: 1,
 			noteLines: Array.from({ length: lines }, () => [
 				[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], lastGroup
 			])
@@ -53,12 +53,19 @@ test('la canción larga programa el audio sin montar las demás secciones ni la 
 test('alterna, invierte e imprime las manos y el mordente sin marcar silencios', async ({ page, browserName }) => {
 	const button = await openScore(page, [1, 1])
 	await button('Digitación').click()
-	await expect(button('Mordente (flam)')).toBeDisabled()
-	await button('Alternar D–I').click()
-	await button('Invertir manos').click()
-	await button('Mordente (flam)').click()
-	await expect(button('I · Izquierda')).toHaveAttribute('aria-pressed', 'true')
-	await button('Listo').click()
+	await button('Pincel').click()
+	await expect(page.getByRole('button', { name: /^Flam/ })).toBeDisabled()
+	await button('Acciones para todo el instrumento').click()
+	await page.getByRole('menuitem', {name:'Generar D–I–D–I'}).click()
+	await button('Acciones para todo el instrumento').click()
+	await page.getByRole('menuitem', {name:'Intercambiar izquierda y derecha'}).click()
+	await expect(page.getByRole('button', { name: /^Flam/ })).toBeDisabled()
+	await expect(page.locator('.note button b')).toHaveText(['I', 'D'])
+	await button('I · Izquierda').click()
+	await page.getByRole('button', { name: /^Flam/ }).click()
+	await page.locator('.note button').first().click()
+	await expect(button('dI · Izquierda con flam')).toHaveAttribute('aria-pressed', 'true')
+	await button('Golpes').click()
 	await page.evaluate(() => {
 		window.print = () => { document.body.dataset.printTitle = document.title }
 	})
@@ -104,17 +111,19 @@ test('edita la digitación con teclado y comprueba la accesibilidad de sus contr
 	// Con la configuración predeterminada de macOS, WebKit incluye botones al usar Opción + Tab.
 	const nextControl = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
 	const button = await openScore(page, [1])
-	await button('Digitación').focus()
+	await button('Digitación').click()
+	await button('Pincel').focus()
 	await page.keyboard.press('Enter')
-	await button('D · Derecha').focus()
-	await page.keyboard.press(nextControl)
+	await button('I · Izquierda').focus()
 	await expect(button('I · Izquierda')).toBeFocused()
 	await page.keyboard.press('Space')
 	await expect(button('I · Izquierda')).toHaveAttribute('aria-pressed', 'true')
 	await page.keyboard.press(nextControl)
-	await expect(button('Mordente (flam)')).toBeFocused()
+	await expect(button('D · Derecha')).toBeFocused()
+	await page.keyboard.press(nextControl)
+	await expect(page.getByRole('button', { name: /^Flam/ })).toBeFocused()
 	await page.keyboard.press('Enter')
-	await expect(button('Mordente (flam)')).toHaveAttribute('aria-pressed', 'true')
+	await expect(page.getByRole('button', { name: /^Flam/ })).toHaveAttribute('aria-pressed', 'true')
 	const audit = await new AxeBuilder({ page }).include('.sticking-editor').analyze()
 	expect(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(n => n.target) }))).toEqual([])
 })
@@ -129,10 +138,11 @@ test('guarda una copia y vuelve a abrirla en otra pestaña sin depender del borr
 		await route.fulfill({ json: { id: copy } })
 	})
 	await button('Digitación').click()
+	await button('Pincel').click()
 	await button('I · Izquierda').click()
-	await button('Mordente (flam)').click()
+	await page.getByRole('button', { name: /^Flam/ }).click()
 	await page.locator('.note button').first().click()
-	await button('Listo').click()
+	await button('Golpes').click()
 	const saving = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/api/partitures'))
 	await button('Guardar canción').click()
 	await button('Confirmar').click()
@@ -143,9 +153,11 @@ test('guarda una copia y vuelve a abrirla en otra pestaña sin depender del borr
 	const reopened = await context.newPage()
 	await reopened.goto('/canvas/' + copy)
 	await reopened.getByRole('button', { name: 'Digitación', exact: true }).click()
-	for (const name of ['I · Izquierda', 'Mordente (flam)']) {
-		await expect(reopened.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
-	}
+	await reopened.getByRole('button', { name: 'Pincel', exact: true }).click()
+	await expect(reopened.getByRole('button', {name:'Flam', exact:true})).toBeDisabled()
+	await reopened.locator('.note button').first().click()
+	await expect(reopened.locator('.note button b')).toHaveText(['dI', '·'])
+	await expect(reopened.getByRole('button', {name:'Flam', exact:true})).toBeDisabled()
 })
 
 test('el reloj de audio se recupera tras una suspensión y permite detener la canción', { tag: '@mobile' }, async ({ page, context }) => {
@@ -177,8 +189,10 @@ test('el reloj de audio se recupera tras una suspensión y permite detener la ca
 test('el PDF multipágina mantiene cada pareja de manos en su fila y dentro del papel', { tag: '@pdf' }, async ({ page }) => {
 	const button = await openScore(page, [36])
 	await button('Digitación').click()
-	await button('Alternar D–I').click()
-	await button('Listo').click()
+	await button('Pincel').click()
+	await button('Acciones para todo el instrumento').click()
+	await page.getByRole('menuitem', {name:'Generar D–I–D–I'}).click()
+	await button('Golpes').click()
 	await page.evaluate(() => { window.print = () => {} })
 	await button('Más opciones').click()
 	await page.getByText('Imprimir PDF', { exact: true }).last().click()
@@ -226,6 +240,7 @@ test('el PDF multipágina mantiene cada pareja de manos en su fila y dentro del 
 test('pinta varios golpes sin tocar silencios ni modificar otras subdivisiones', { tag: '@mobile' }, async ({ page, isMobile }) => {
 	const button = await openScore(page, [1], [1, 0, [1, 0, 2], 2])
 	await button('Digitación').click()
+	await button('Pincel').click()
 	const hits = page.locator('.note button')
 	const marks = hits.locator('b')
 	const touch = (index: number) => isMobile ? hits.nth(index).tap() : hits.nth(index).click()
@@ -237,26 +252,40 @@ test('pinta varios golpes sin tocar silencios ni modificar otras subdivisiones',
 	await expect(marks).toHaveText(['·', 'D', '·', 'D'])
 	await button('I · Izquierda').click()
 	await touch(2)
-	await button('Mordente (flam)').click()
+	await page.getByRole('button', { name: /^Flam/ }).click()
 	await touch(0)
 	await expect(marks).toHaveText(['dI', 'D', 'I', 'D'])
-	await button('Mordente (flam)').click()
+	await page.getByRole('button', { name: /^Flam/ }).click()
 	await button('D · Derecha').click()
 	await touch(0)
-	await expect(marks).toHaveText(['iD', 'D', 'I', 'D'])
+	await expect(marks).toHaveText(['D', 'D', 'I', 'D'])
 	await button('Borrador').click()
 	await touch(1)
 	await touch(3)
-	await expect(marks).toHaveText(['iD', '·', 'I', '·'])
-	await button('Listo').click()
+	await expect(marks).toHaveText(['D', '·', 'I', '·'])
+	await button('Golpes').click()
 	await button('Digitación').click()
+	await button('Pincel').click()
 	await touch(0)
-	await expect(marks).toHaveText(['iD', '·', 'I', '·'])
+	await expect(marks).toHaveText(['D', '·', 'I', '·'])
+	await expect(button('Seleccionar')).toHaveCount(0)
+	await button('I · Izquierda').click()
+	await expect(marks).toHaveText(['D', '·', 'I', '·'])
+	await page.getByRole('button', { name: /^Flam/ }).click()
+	await touch(0)
+	await touch(2)
+	await expect(marks).toHaveText(['dI', '·', 'dI', '·'])
+	await button('Acciones para todo el instrumento').click()
+	await page.getByRole('menuitem', {name:'Generar I–D–I–D'}).click()
+	await expect(marks).toHaveText(['dI', 'D', 'dI', 'D'])
+	await button('Deshacer').click()
+	await expect(marks).toHaveText(['dI', '·', 'dI', '·'])
 })
 
 test('arrastra la mano activa sobre varios golpes con el ratón', async ({ page }) => {
 	const button = await openScore(page, [1], [1, 2, 1, 2])
 	await button('Digitación').click()
+	await button('Pincel').click()
 	await button('I · Izquierda').click()
 	const hits = page.locator('.note button')
 	await hits.first().hover()
@@ -266,4 +295,572 @@ test('arrastra la mano activa sobre varios golpes con el ratón', async ({ page 
 	await page.mouse.up()
 	await hits.last().hover()
 	await expect(hits.locator('b')).toHaveText(['I', 'I', 'I', '·'])
+})
+
+test('la timba permite editar e imprimir H y F en notas y subdivisiones', { tag: '@mobile' }, async ({ page, isMobile }) => {
+	const button = await openScore(page, [1], [1, 2, 3, [4, 5]], { type: 5, alias: 'Timba' })
+	const note = page.locator('.note').nth(14)
+	await note.click()
+	await expect(note.locator('[data-contact=heel] svg')).toBeVisible()
+	await note.click()
+	await expect(note.locator('[data-contact=fingers] svg')).toBeVisible()
+	await note.click()
+	await expect(note.locator('.hit-content')).toBeEmpty()
+	for (let i = 0; i < 3; i++) await note.click()
+	await button('Digitación').click()
+	await button('Pincel').click()
+	await button('D · Derecha').click()
+	await page.getByRole('button', { name: 'Talón de la mano · Sin asignar' }).click()
+	await page.getByRole('button', { name: 'Puntas de los dedos · Sin asignar' }).click()
+	await expect(page.locator('.multi-note b')).toHaveText(['D', 'D'])
+	const symbols = page.locator('.multi-note .manoteo-symbol')
+	await expect(symbols.first()).toHaveAttribute('data-contact', 'heel')
+	await expect(symbols.last()).toHaveAttribute('data-contact', 'fingers')
+	expect(await symbols.evaluateAll(items => items.every(item => {
+		const box = item.parentElement!.getBoundingClientRect()
+		const symbol = item.getBoundingClientRect()
+		return symbol.left >= box.left && symbol.right <= box.right
+	}))).toBe(true)
+	await button('Golpes').click()
+	await page.evaluate(() => { window.print = () => {} })
+	await button(isMobile ? 'Más acciones' : 'Más opciones').click()
+	await page.getByText('Imprimir PDF', { exact: true }).last().click()
+	await expect(page.locator('.print-header')).toContainText('H▼ = Talón de la mano · F▲ = Puntas de los dedos')
+	await expect(page.locator('.print-hit').filter({ hasText: /[BSOHF]/ })).toHaveText(['B', 'S', 'O', 'H▼ D', 'F▲ D'])
+})
+
+for (const view of ['horizontal', 'vertical']) {
+	test(`seguimiento ${view} de silencios, subdivisiones, cambios de sección y vuelta al inicio`, { tag: '@mobile' }, async ({ page, isMobile }) => {
+		if (isMobile) test.slow() // WebKit necesita más margen para recorrer los 97 pasos fotograma a fotograma.
+		if (isMobile && view === 'horizontal') await page.setViewportSize({ width: 844, height: 390 })
+		if (!isMobile) await page.setViewportSize({ width: 1280, height: 560 })
+		const button = await openScore(page, [5, 1], [0, 0, [4, 5], 1], { type: 5, alias: 'Timba' })
+		if (!isMobile && view === 'horizontal') {
+			await button('Vista').click()
+			await page.getByRole('switch', {name:'Vista horizontal'}).click()
+			await page.keyboard.press('Escape')
+		}
+
+		// Freeze only the clock read by the playhead. Step through the score without relying on timer precision.
+		await page.evaluate(() => {
+			const start = AudioBufferSourceNode.prototype.start
+			AudioBufferSourceNode.prototype.start = function (...args) {
+				if (this.buffer && this.buffer.duration > .001 && !document.body.dataset.downbeat) {
+					const downbeat = Number(args[0]) - 14 / 6
+					document.body.dataset.downbeat = String(downbeat)
+					Object.defineProperty(this.context, 'currentTime', {
+						get: () => downbeat + Number(document.body.dataset.offset || 0)
+					})
+				}
+				return start.apply(this, args)
+			}
+		})
+		await button('Reproducir canción').click()
+		await expect(page.locator('body')).toHaveAttribute('data-downbeat', /.+/)
+		const failures = await page.evaluate(async () => {
+			const issues: string[] = []
+			const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+			for (let step = 0; step <= 96; step++) {
+				const index = step < 80 ? step : step % 16
+				for (const sub of index % 16 === 14 ? [0, 1] : [null]) {
+					document.body.dataset.offset = String((step + (sub === 1 ? .75 : .25)) / 6)
+					await frame()
+					await frame()
+					await frame()
+					const notes = document.querySelectorAll('.instrument .note')
+					const target = sub === null ? notes[index] : notes[index]?.querySelectorAll('.hit-content')[sub]
+					if (notes.length !== (step >= 80 && step < 96 ? 16 : 80) ||
+						!target?.classList.contains('!border-red-600') ||
+						document.querySelectorAll('.instrument [class~="!border-red-600"]').length !== 1) {
+						issues.push(`Paso ${step}, subdivisión ${sub}: resaltado incorrecto`)
+						continue
+					}
+					const rect = target.getBoundingClientRect()
+					const center = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+					if (!target.contains(center) || rect.left < -1 || rect.right > innerWidth + 1 || rect.top < -1 || rect.bottom > innerHeight + 1) {
+						issues.push(`Paso ${step}: fuera de vista en ${Math.round(rect.x)},${Math.round(rect.y)}`)
+					}
+				}
+			}
+			return issues
+		})
+		await button('Pausar reproducción').click()
+		expect(failures).toEqual([])
+		await expect(page.locator('.instrument [class~="!border-red-600"]')).toHaveCount(0)
+	})
+}
+
+test('lectura protege los golpes y edición confirma la eliminación de filas', { tag: '@mobile' }, async ({ page }) => {
+	const button = await openScore(page, [2])
+	const first = page.locator('.note').first()
+	await button('Leer').click()
+	await expect(button('Digitación')).toHaveCount(0)
+	await first.click()
+	await first.click({ button: 'right' })
+	await expect(first.locator('.hit-content')).toHaveCount(1)
+	await expect(first.locator('.hit-content > *')).toHaveCount(0)
+	await button('Editar').click()
+	await first.click()
+	await expect(first.locator('.hit-content > *')).toHaveCount(1)
+	await button('Quitar compás').click()
+	await page.getByRole('dialog').getByText('Cancelar').click()
+	await expect(page.locator('.note')).toHaveCount(32)
+	await button('Quitar compás').click()
+	await page.getByRole('dialog').getByRole('button', { name: 'Quitar compás' }).click()
+	await expect(page.locator('.note')).toHaveCount(16)
+})
+
+test('la barra y el editor caben en teléfono y tableta verticales', { tag: '@mobile' }, async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 })
+	const button = await openScore(page, [1])
+	for (const width of [320, 390, 768]) {
+		await page.setViewportSize({ width, height: 1024 })
+		await expect(page.getByRole('button', { name: 'Reproducir canción' })).toHaveCount(1)
+		await expect(button('Leer')).toBeInViewport()
+		await expect.poll(() => button('Digitación').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+		for (const selector of ['[data-playback-toolbar] > div:visible', '.section', '.track-controls', '.score-line']) {
+			const overflow = await page.locator(selector).first().evaluate(el => el.scrollWidth - el.clientWidth)
+			expect(overflow, selector + ' a ' + width).toBeLessThanOrEqual(1)
+		}
+	}
+})
+
+test('busca partituras compartidas y permite recuperar la lista completa', { tag: '@mobile' }, async ({ page }) => {
+	await page.route('**/api/public-pages/' + id, route => route.fulfill({
+		json: { id, name: 'Ensayo', partitures: [{ id, name: 'Entrada' }, { id: '2', name: 'Cierre' }] }
+	}))
+	await page.goto('/public/' + id)
+	const search = page.getByRole('searchbox', { name: 'Buscar partituras' })
+	await search.fill('CIER')
+	await expect(page.getByText('Cierre', { exact: true })).toBeVisible()
+	await expect(page.getByText('Entrada', { exact: true })).toHaveCount(0)
+	await search.fill('sin coincidencias')
+	await expect(page.getByText('Sin resultados')).toBeVisible()
+	await search.clear()
+	await expect(page.getByText('Entrada', { exact: true })).toBeVisible()
+})
+
+test('permite escribir con el teclado y subdividir con S', async ({ page }) => {
+	await openScore(page, [1])
+	const cell = page.locator('.note').first()
+	await cell.getByRole('button').press('Enter')
+	await expect(cell.locator('.hit-content > *')).toHaveCount(1)
+	await cell.getByRole('button').press('s')
+	await expect(cell.getByRole('button')).toHaveCount(2)
+})
+
+test('cambiar de instrumento no escribe ni arrastra el golpe anterior', { tag: '@mobile' }, async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	const button = await openScore(page, [2])
+	await button('Más acciones del instrumento').click()
+	await page.getByRole('menuitem', { name: 'Duplicar' }).click()
+	const tracks = page.locator('.score-line .instrument')
+	await expect(tracks).toHaveCount(2)
+	await button('Pincel').click()
+	await button('X').click()
+	const second = tracks.nth(1).locator('.note').first()
+	await second.click()
+	await expect(tracks.nth(1).locator('.voice-label').first()).toHaveClass(/marked/)
+	await expect(button('X')).toHaveAttribute('aria-pressed', 'false')
+	await second.click()
+	await expect(second.locator('.hit-content')).toBeEmpty()
+	await button('X').click()
+	await second.click()
+	await expect(second.locator('.hit-content > *')).toHaveCount(1)
+	await button('Dividir').click()
+	await second.click()
+	await page.getByRole('dialog').getByRole('button', { name: '3' }).click()
+	await expect(second.locator('.hit-content')).toHaveCount(3)
+	await button('Deshacer').click()
+	await expect(second.locator('.hit-content')).toHaveCount(1)
+	await button('16 · Vista').click()
+	await tracks.first().locator('.note').nth(15).click()
+	await expect(button('16 · Vista')).toHaveAttribute('aria-pressed', 'true')
+	await expect(page.locator('.pulse-lens')).toContainText('Pulso 4')
+	await button('Pulso anterior').click()
+	await expect(page.locator('.pulse-lens')).toContainText('Pulso 3')
+	await button('Leer').click()
+	await second.click()
+	await expect(tracks.nth(1).locator('.voice-label.marked')).toHaveCount(2)
+	await page.getByRole('combobox', {name:'Qué escuchar'}).click()
+	await page.getByRole('option', {name:/^Sin /}).click()
+	await page.getByRole('combobox', {name:'Qué mostrar'}).click()
+	await page.getByRole('option').nth(2).click()
+	await expect(page.getByRole('combobox', {name:'Qué escuchar'})).toContainText('Sin ')
+	await expect(tracks.first().locator('.note').first()).toBeHidden()
+	await page.getByRole('combobox', {name:'Qué mostrar'}).click()
+	await page.getByRole('option', {name:'Ver todos'}).click()
+	await expect(tracks.first().locator('.note').first()).toBeVisible()
+	await page.setViewportSize({ width: 844, height: 390 })
+	await expect(tracks.nth(1).locator('.voice-label')).toHaveCount(1)
+	const label = tracks.nth(1).locator('.voice-label')
+	const left = await label.evaluate(el => el.getBoundingClientRect().left)
+	await page.locator('.ensemble').evaluate(el => { el.scrollLeft = 300 })
+	await expect.poll(() => label.evaluate(el => el.getBoundingClientRect().left)).toBeCloseTo(left, 0)
+})
+
+test('la mezcla restaura el volumen y mantiene el solo separado de la lectura', async ({ page }) => {
+	const button = await openScore(page, [1])
+	await button('Más acciones del instrumento').click()
+	await page.getByRole('menuitem', { name: 'Duplicar' }).click()
+	await page.getByLabel('Nombre del instrumento', {exact:true}).fill('Principal')
+	const level = page.getByRole('slider', { name: 'Volumen de Alfaia', exact:true })
+	await expect(level).toBeHidden()
+	await button('Mezcla').click()
+	await level.press('ArrowLeft')
+	await expect(level).toHaveValue('0.99')
+	await button('Silenciar Alfaia').click()
+	await expect(level).toHaveValue('0')
+	await button('Silenciar Alfaia').click()
+	await expect(level).toHaveValue('0.99')
+	await button('Solo Alfaia').click()
+	await button('Leer').click()
+	await expect(page.getByRole('combobox', {name:'Qué mostrar'})).toContainText('Ver todos')
+	await expect(button('Solo Alfaia')).toHaveAttribute('aria-pressed', 'true')
+	await button('Solo Alfaia').click()
+	await page.getByRole('combobox', {name:'Qué mostrar'}).click()
+	await page.getByRole('option').nth(2).click()
+	await expect(button('Solo Alfaia')).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('6/8 conserva los doce pasos al leer y permite editar seis por línea', { tag: '@mobile' }, async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	const song = [{
+		id: 'intro', name: 'Intro', beat: { name: '6/8', beatsPerBar: 6, numOfGroups: 2 },
+		instruments: [{
+			id: 'caja', alias: 'Caixa', type: 0, lines: 1, vol: 1,
+			noteLines: [[[1, 0, 0, 1, 0, 0], [1, 0, 0, 1, 0, 0]]]
+		}]
+	}]
+	await page.route('**/api/partitures/' + id, route => route.fulfill({
+		json: { id, version: 4, name: 'Ensayo', bpm: 90, song, visibility: 'public', can_manage: false }
+	}))
+	await page.goto('/canvas/' + id)
+	await expect(page.locator('.note')).toHaveCount(12)
+	await expect(page.locator('.voice-label')).toHaveCount(0)
+	await expect(page.locator('.score-group[data-count]')).toHaveCount(2)
+	await page.getByRole('button', { name: 'Leer', exact: true }).click()
+	await expect(page.locator('.voice-title')).toHaveText('Caixa')
+	const tops = await page.locator('.note').evaluateAll(notes => notes.map(note => note.getBoundingClientRect().top))
+	expect(new Set(tops).size).toBe(1)
+})
+
+test('pinta un trazo, lo deshace entero y corrige una sola mano', async ({ page }) => {
+	const button = await openScore(page, [1])
+	const cells = page.locator('.note')
+	await button('Pincel').click()
+	await cells.first().hover()
+	await page.mouse.down()
+	await cells.nth(5).hover()
+	await page.mouse.up()
+	await expect(cells.locator('.hit-content > span')).toHaveCount(8)
+	await button('Deshacer').click()
+	await expect(cells.locator('.hit-content > span')).toHaveCount(2)
+	await button('Digitación').click()
+	await button('Pincel').click()
+	await button('I · Izquierda').click()
+	await cells.last().click()
+	await expect(cells.locator('b')).toHaveText(['·', 'I'])
+	await button('Deshacer').click()
+	await expect(cells.locator('b')).toHaveText(['·', '·'])
+})
+
+test('la S modifica los canales en directo en sección y canción', async ({ page }) => {
+	const button = await openScore(page, [1])
+	await button('Más acciones del instrumento').click()
+	await page.getByRole('menuitem', { name: 'Duplicar' }).click()
+	await page.getByLabel('Nombre del instrumento', { exact: true }).fill('Caja principal')
+	await button('Mezcla').click()
+	await page.evaluate(() => {
+		const original = AudioParam.prototype.setTargetAtTime
+		AudioParam.prototype.setTargetAtTime = function (...args) {
+			document.body.dataset.mix = (document.body.dataset.mix || '') + args[0]
+			return original.apply(this, args)
+		}
+	})
+	for (const play of ['Reproducir sección', 'Reproducir canción']) {
+		await button(play).click()
+		await expect(page.locator('.sounding')).not.toHaveCount(0)
+		await page.evaluate(() => { document.body.dataset.mix = '' })
+		await button('Solo Caja principal').click()
+		await expect(page.locator('body')).toHaveAttribute('data-mix', /10|01/)
+		await button('Solo Caja principal').click()
+		await expect(page.locator('body')).toHaveAttribute('data-mix', /11$/)
+		await button('Pausar reproducción').click()
+	}
+})
+
+test('el pincel táctil cruza grupos y deshace cada trazo de digitación', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'Usa eventos táctiles nativos de Chromium')
+	await page.setViewportSize({ width: 390, height: 844 })
+	const button = await openScore(page, [1])
+	const session = await page.context().newCDPSession(page)
+	await session.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+	const cells = page.locator('.note')
+	async function swipe() {
+		const first = (await cells.first().boundingBox())!
+		const last = (await cells.nth(6).boundingBox())!
+		const y = first.y + first.height / 2
+		await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: first.x + first.width / 2, y }] })
+		await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: last.x + last.width / 2, y }] })
+		await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+	}
+	await button('Pincel').click()
+	await swipe()
+	await expect(cells.locator('.hit-content > span')).toHaveCount(9)
+	await button('Digitación').click()
+	await button('Pincel').click()
+	await button('D · Derecha').click()
+	await swipe()
+	await expect(cells.locator('b')).toHaveText([...Array(7).fill('D'), '·', '·'])
+	await button('Deshacer').click()
+	await expect(cells.locator('b')).toHaveText(Array(9).fill('·'))
+})
+
+test('asigna manos por orden, salta silencios y permite corregir un golpe dividido', { tag: '@mobile' }, async ({page}) => {
+	const button = await openScore(page, [1], [1, 0, [1, 0, 2], 2])
+	await button('Digitación').click()
+	const hands = page.locator('.note b')
+	await button('Asignar izquierda').click()
+	await button('Asignar derecha').click()
+	await expect(hands).toHaveText(['I', 'D', '·', '·'])
+	await hands.nth(1).click()
+	await button('Asignar izquierda').click()
+	await expect(page.locator('.selected-hit')).toHaveAttribute('data-hit', '0:3:2:2')
+	await button('Asignar derecha').click()
+	await button('Asignar izquierda').click()
+	await expect(hands).toHaveText(['I', 'I', 'D', 'I'])
+	await button('Deshacer').click()
+	await expect(hands).toHaveText(['I', 'I', 'D', '·'])
+})
+
+test('sustituye y mueve un bloque conservando sus repeticiones', { tag: '@mobile' }, async ({page, isMobile}) => {
+	await openScore(page, [1, 2])
+	if (isMobile) await page.getByRole('button', {name: /Composición/}).click()
+	const blocks = page.locator('[data-arrangement-id]')
+	const first = blocks.first()
+	const repeats = first.getByLabel('Repeticiones del bloque')
+	await repeats.fill('3')
+	await first.getByLabel('Corte del bloque 1').click()
+	await page.getByRole('option', {name:'Parte 2'}).click()
+	await expect(repeats).toHaveValue('3')
+	await expect(first).toContainText('Parte 2')
+	await first.getByLabel('Bajar bloque').click()
+	await expect(blocks.nth(1).getByLabel('Repeticiones del bloque')).toHaveValue('3')
+	await expect(repeats).toHaveValue('1')
+})
+
+test('edita y subdivide desde la lupa sin abandonar el compás entero', { tag: '@mobile' }, async ({page}) => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	const button = await openScore(page, [2])
+	await button('16 · Vista').click()
+	await page.locator('.note').nth(12).click()
+	await button('Editar posición 1, parte 1').click()
+	await expect(page.locator('.note').nth(12).locator('.hit-content > span')).toHaveCount(1)
+	await button('Dividir').click()
+	await button('Dividir posición 1, parte 1').click()
+	await page.getByRole('dialog').getByRole('button', { name: '3' }).click()
+	await button('Editar posición 1, parte 3').click()
+	await expect(page.locator('.note').nth(12).locator('.hit-content > span')).toHaveCount(2)
+	await button('Pulso siguiente').click()
+	await expect(page.locator('.pulse-lens')).toContainText('Compás 2 · Pulso 1')
+	await expect(button('16 · Vista')).toHaveAttribute('aria-pressed', 'true')
+	await button('Leer').click()
+	await expect(page.getByLabel('Qué escuchar')).toHaveCount(0)
+	await expect(button('Destacar')).toHaveCount(0)
+	await expect(button('Solo')).toHaveCount(0)
+	await expect(page.locator('.voice-title')).toHaveText('Alfaia')
+})
+
+test('la timba sin otras voces aprovecha el ancho y agrupa las subdivisiones en orden', { tag: '@mobile' }, async ({page}) => {
+	await page.setViewportSize({width: 320, height: 720})
+	const button = await openScore(page, [3], [1, [1, 2, 3], 0, [2, 3]], {type: 5, alias: 'Timba'})
+	await expect(page.locator('.sound-keys')).toHaveCount(0)
+	await button('Pincel').click()
+	const keys = page.locator('.sound-keys')
+	await expect(keys.locator('button')).toHaveText(['B', 'S', 'O', 'H', 'F', ''])
+	await expect(keys.locator('button [aria-hidden=true]')).toHaveCount(6)
+	expect(await keys.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+	await button('Leer').click()
+	await expect(page.locator('.voice-title')).toHaveText('Timba')
+	await expect(page.locator('.voice-label')).toHaveCount(0)
+	await expect(page.locator('.listen-select')).toHaveCount(0)
+	const positions = await page.locator('.multi-note').first().locator('.hit-content').evaluateAll(hits =>
+		hits.map(el => el.getBoundingClientRect().left))
+	expect(positions[0]).toBeLessThan(positions[1])
+	expect(positions[1]).toBeLessThan(positions[2])
+	expect(await page.locator('.ensemble').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+test('la barra de timba queda al pie en horizontal y muestra todos los golpes', { tag: '@mobile' }, async ({page}) => {
+	await page.setViewportSize({width:844, height:390})
+	const button = await openScore(page, [3], [1, 2, 3, 4], {type:5, alias:'Timba'})
+	const dock = page.locator('.writing-dock')
+	await button('Pincel').click()
+	for (const width of [844, 667]) {
+		await page.setViewportSize({width, height:375})
+		await expect.poll(() => dock.evaluate(el => Math.abs(innerHeight - el.getBoundingClientRect().bottom))).toBeLessThan(2)
+		await expect(button('F')).toBeInViewport({ratio:0.99})
+		await button('Digitación').click()
+		await expect(button('Asignar derecha')).toBeInViewport()
+		await button('Golpes').click()
+	}
+})
+
+test('el balanceo de timba coincide en paleta, lupa y lectura', { tag: '@mobile' }, async ({page}) => {
+	await page.setViewportSize({width:390, height:844})
+	const button = await openScore(page, [1], [4, 5, 0, 0], {type:5, alias:'Timba'})
+	await button('16 · Vista').click()
+	await page.locator('.note').nth(12).click()
+	await button('Pincel').click()
+	const contacts = (root: string) => page.locator(root + ' [data-contact]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-contact')))
+	expect(await contacts('.sound-keys')).toEqual(['heel', 'fingers'])
+	expect(await contacts('.pulse-lens')).toEqual(['heel', 'fingers'])
+	await button('Leer').click()
+	expect(await contacts('.score-line')).toEqual(['heel', 'fingers'])
+})
+
+test('Vista reúne conteo y manos y mantiene la preferencia al leer', { tag: '@mobile' }, async ({page}) => {
+	const button = await openScore(page, [1])
+	await button('Digitación').click()
+	await button('Asignar derecha').click()
+	await button('Golpes').click()
+	await button('Vista').click()
+	await page.getByRole('switch', {name:'Mostrar conteo'}).click()
+	await page.getByRole('switch', {name:'Mostrar digitación'}).click()
+	await page.keyboard.press('Escape')
+	await button('Leer').click()
+	await expect(page.locator('.note.show-note')).toHaveCount(16)
+	await expect(page.locator('.note b')).toHaveCount(0)
+	await button('Editar').click()
+	await button('Digitación').click()
+	await expect(page.locator('.note b').first()).toHaveText('D')
+})
+
+test('leer y editar mantienen la posición horizontal y solo avanzan al salir del encuadre', {tag:'@mobile'}, async ({page}) => {
+	await page.setViewportSize({width:844, height:390})
+	const button = await openScore(page, [5])
+	const area = page.locator('.ensemble')
+	await area.evaluate(el => { el.scrollLeft = 430 })
+	const note = page.locator('.note').nth(16)
+	const start = (await note.boundingBox())!.x
+	await button('Leer').click()
+	// El borde del primer pulso mide 2 px al editar y 1 px al leer.
+	expect(await area.evaluate(el => el.scrollLeft)).toBe(430)
+	expect(Math.abs((await note.boundingBox())!.x - start)).toBeLessThanOrEqual(1)
+	await area.evaluate(el => { el.scrollLeft = 0 })
+	await button('Reproducir sección').click()
+	await expect(page.locator('.sounding')).not.toHaveCount(0)
+	await page.waitForFunction(() => Array.from(document.querySelectorAll('.note')).findIndex(el => el.classList.contains('sounding')) >= 7, null, {timeout:5000})
+	expect(await area.evaluate(el => el.scrollLeft)).toBe(0)
+	await expect.poll(() => area.evaluate(el => el.scrollLeft), {timeout:5000}).toBeGreaterThan(0)
+	await button('Pausar reproducción').click()
+})
+
+test('Vista permite ocultar y recuperar la navegación sin deformar los interruptores', {tag:'@mobile'}, async ({page}) => {
+	await page.setViewportSize({width:390,height:844})
+	const button = await openScore(page, [6])
+	const nav = page.locator('[data-playback-nav]')
+	const dock = page.locator('.writing-dock')
+	const original = (await dock.boundingBox())!.y
+	await button('Vista').click()
+	const toggle = page.getByRole('switch', {name:'Mostrar navegación'})
+	await expect(toggle).toBeChecked()
+	const box = (await toggle.boundingBox())!
+	expect(box.width).toBeGreaterThan(box.height)
+	const thumb = toggle.locator('[data-slot="thumb"]')
+	await expect.poll(async () => {
+		const [frame, knob] = [(await toggle.boundingBox())!, (await thumb.boundingBox())!]
+		return Math.round(frame.x + frame.width - knob.x - knob.width)
+	}).toBe(2)
+	await toggle.click()
+	await expect(nav).toHaveCount(0)
+	await page.keyboard.press('Escape')
+	await expect.poll(async () => (await dock.boundingBox())!.y - original).toBeGreaterThan(50)
+	await button('Vista').click()
+	await toggle.click()
+	await expect(nav).toBeVisible()
+})
+
+test('mantener pulsado explica Dividir en un diálogo sin activarlo ni desplazar la barra', async ({page, browserName}) => {
+	test.skip(browserName !== 'chromium', 'Eventos táctiles nativos de Chromium')
+	await page.setViewportSize({width:390,height:844})
+	const button = await openScore(page,[2])
+	const tool = button('Dividir')
+	const keys = page.locator('.write-modes')
+	const y = (await keys.boundingBox())!.y
+	const session = await page.context().newCDPSession(page)
+	await session.send('Emulation.setTouchEmulationEnabled', {enabled:true})
+	const rect = (await tool.boundingBox())!
+	await session.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:rect.x+10,y:rect.y+10}]})
+	const dialog = page.getByRole('dialog', {name:'Dividir'})
+	await expect(dialog).toContainText('Toca una casilla para dividirla')
+	await session.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]})
+	await page.waitForTimeout(300)
+	await expect(dialog).toBeVisible()
+	await dialog.getByRole('button', {name:'Entendido'}).click()
+	await expect(dialog).toHaveCount(0)
+	await expect(tool).toHaveAttribute('aria-pressed','false')
+	await tool.click()
+	await expect(tool).toHaveAttribute('aria-pressed','true')
+	expect((await keys.boundingBox())!.y).toBe(y)
+})
+
+test('Flam se aplica una vez y se puede corregir sin abrir el pincel', {tag:'@mobile'}, async ({page}) => {
+	await page.setViewportSize({width:390,height:844})
+	const button = await openScore(page, [1])
+	await button('Digitación').click()
+	await button('Flam').click()
+	await expect(button('Flam')).toHaveAttribute('aria-pressed','true')
+	await button('iD · Asignar derecha con flam').click()
+	await expect(button('Flam')).toHaveAttribute('aria-pressed','false')
+	await button('Asignar izquierda').click()
+	await expect(page.locator('.note b')).toHaveText(['iD','I'])
+	await button('Golpe anterior').click()
+	await button('Flam').click()
+	await expect(page.locator('.note b')).toHaveText(['D','I'])
+	await button('Golpes').click()
+	await expect(button('Dividir')).toBeVisible()
+})
+
+test('Paso a paso y Pincel comparten las acciones de todo el instrumento', {tag:'@mobile'}, async ({page}) => {
+	await page.setViewportSize({width:390,height:844})
+	const button = await openScore(page, [1], [1, 1, 1, 1])
+	await button('Digitación').click()
+	await button('Asignar derecha').click()
+	await button('Acciones para todo el instrumento').click()
+	await page.getByRole('menuitem', {name:'Completar las que faltan alternando'}).click()
+	await expect(page.locator('.note b')).toHaveText(['D','I','D','I'])
+	await button('Acciones para todo el instrumento').click()
+	await expect(page.getByRole('menuitem', {name:'Completar las que faltan alternando'})).toBeDisabled()
+	await page.getByRole('menuitem', {name:'Intercambiar izquierda y derecha'}).click()
+	await expect(page.locator('.note b')).toHaveText(['I','D','I','D'])
+	await button('Pincel').click()
+	await button('Acciones para todo el instrumento').click()
+	await page.getByRole('menuitem', {name:'Generar D–I–D–I'}).click()
+	await expect(page.locator('.note b')).toHaveText(['D','I','D','I'])
+})
+
+test('los modos de Golpes y Digitación explican qué hacen y la paleta solo aparece al pintar', async ({page}) => {
+	await page.setViewportSize({width:390,height:844})
+	const button = await openScore(page, [1])
+	await expect(page.locator('.sound-keys')).toHaveCount(0)
+	await button('Pincel').click()
+	await expect(page.locator('.sound-keys')).toBeVisible()
+	await button('Dividir').click()
+	await expect(page.locator('.sound-keys')).toHaveCount(0)
+	await button('Digitación').click()
+	await button('Paso a paso').hover()
+	await expect(page.getByText(/Salta solo al siguiente golpe/).first()).toBeVisible()
+	await button('Pincel').hover()
+	await expect(page.getByText(/toca o arrastra sobre los golpes/).first()).toBeVisible()
+	await page.mouse.move(0, 0)
+	expect(await page.locator('button').evaluateAll(buttons => buttons.filter(b => getComputedStyle(b).userSelect !== 'none').length)).toBe(0)
+	const name = page.getByRole('textbox', {name:'Nombre del instrumento'}).filter({visible:true}).first()
+	await name.fill('Surdo')
+	await expect(name).toHaveValue('Surdo')
+	await button('Ampliar pulso').click({force:true})
+	await expect(page.getByRole('dialog', {name:'Ampliar pulso'})).toContainText('Está disponible en Golpes')
+	await page.getByRole('button', {name:'Entendido'}).click()
+	await expect(page.locator('.pulse-lens')).toHaveCount(0)
 })

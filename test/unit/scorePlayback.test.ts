@@ -40,3 +40,24 @@ it('mantiene los sonidos superpuestos entre bloques de exportación', async () =
 	expect([...blocks[0].slice(-2)]).toEqual([.5, .5])
 	expect([...blocks[1]]).toEqual([1, 1, .5, .5, 0])
 })
+
+it('mantiene canales independientes al aislar una pista y conserva la mezcla de exportación', async () => {
+	const { mixerLevels } = await import('@/utils/scorePlayback')
+	const { compileStrokes } = await import('@/utils/scoreMix')
+	const sections = ['a', 'b'].map(id => ({
+		id, name: id, beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 1 },
+		instruments: ['x', 'y'].map((key, index) => ({
+			id: key, type: 0, alias: key, lines: 1, vol: index ? .4 : .8, noteLines: [[[1]]]
+		}))
+	}))
+	const settings = { bpm: 90, volume: .5, delay: 25, sounds: [[null, 'sample']] }
+	const levels = mixerLevels(sections, { a: 'y' })
+	const live = sections.flatMap(section => compileStrokes(section, { ...settings, live: true }))
+	expect(live.map(hit => levels.get(hit.channel!))).toEqual([0, .4, .8, .4])
+	const minus = mixerLevels(sections, {}, { a: 'y' })
+	expect(live.map(hit => minus.get(hit.channel!))).toEqual([.8, 0, .8, .4])
+	expect(compileStrokes(sections[0], settings).map(hit => hit.volume)).toEqual([.8, .4])
+	sections[0].instruments[0].vol = 0
+	expect(compileStrokes(sections[0], settings)).toHaveLength(1)
+	expect(compileStrokes(sections[0], { ...settings, live: true })).toHaveLength(2)
+})

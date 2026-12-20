@@ -1,11 +1,37 @@
 import type { prepareScore } from './compositionAudio'
-import { scoreRate } from './scoreMix'
+import type { Section } from '@/stores/songStore'
+import { channelId, scoreRate } from './scoreMix'
+
+export function mixerLevels(sections: Section[], solos: Record<string, string>, excluded: Record<string, string> = {}) {
+	const levels = new Map<string, number>()
+	for (const section of sections) {
+		const solo = solos[section.id]
+		for (const track of section.instruments) {
+			const muted = solo ? track.id !== solo : excluded[section.id] === track.id
+			levels.set(channelId(section.id, track.id), muted ? 0 : track.vol)
+		}
+	}
+	return levels
+}
 
 type Score = Awaited<ReturnType<typeof prepareScore>>
 const buffers = new WeakMap<Float32Array, AudioBuffer>()
 
 // Schedule against the audio clock. The timer only refills the queue, never times a hit.
-export function startScorePlayback(context: AudioContext, score: Score, repeat: boolean, ended: () => void) {
+export function startScorePlayback(context: AudioContext, score: Score, repeat: boolean, ended: () => void, levels = new Map<string, number>()) {
+	const channels = new Map<string, GainNode>()
+	function output(id?: string) {
+		if (!id) return context.destination
+		let channel = channels.get(id)
+		if (!channel) {
+			channel = context.createGain()
+			channel.gain.value = levels.get(id) ?? 0
+			channel.connect(context.destination)
+			channels.set(id, channel)
+		}
+		return channel
+	}
+
 	const samples = new Map<string, AudioBuffer>()
 	for (const [url, pcm] of score.samples) {
 		let buffer = buffers.get(pcm)
@@ -44,7 +70,7 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 				source.buffer = sample
 				const gain = context.createGain()
 				gain.gain.value = event.volume
-				source.connect(gain).connect(context.destination)
+				source.connect(gain).connect(output(event.channel))
 				active.set(source, cycle)
 				source.onended = () => {
 					active.delete(source)
@@ -65,12 +91,20 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 		clearInterval(timer)
 		for (const source of active.keys()) source.stop()
 		active.clear()
+		for (const channel of channels.values()) channel.disconnect()
+		channels.clear()
 	}
 
 	const timer = setInterval(refill, 250)
 	refill()
 	return {
 		downbeat, stop,
+		setLevels(next: Map<string, number>) {
+			levels = next
+			for (const [id, channel] of channels) {
+				channel.gain.setTargetAtTime(levels.get(id) ?? 0, context.currentTime, .005)
+			}
+		},
 		set loop(value: boolean) {
 			lastCycle = value ? Infinity : Math.max(0, Math.floor((context.currentTime - downbeat) / duration))
 			for (const [source, scheduledCycle] of active) {
