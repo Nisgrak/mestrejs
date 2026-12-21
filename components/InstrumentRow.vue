@@ -84,7 +84,7 @@
 						<template v-for="index in paletteOrder" :key="index">
 							<button v-if="index" v-help="{ title: sounds[index].manoteo || sounds[index].printSymbol, text: 'Toca o arrastra sobre las casillas para pintar este golpe.' }"
 								:title="sounds[index].manoteo || sounds[index].printSymbol"
-								:aria-pressed="pencil === index"
+								:aria-pressed="pencil === index" :style="sounds[index].color ? { color: sounds[index].color } : undefined"
 								@click="pencil = index; mode = 'paint'; divide = false">
 								<ManoteoIcon v-if="sounds[index].contact" :contact="sounds[index].contact" />
 								<UIcon v-else-if="isTimba" :name="sounds[index].icon" aria-hidden="true" />
