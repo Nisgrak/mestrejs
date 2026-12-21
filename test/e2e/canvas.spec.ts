@@ -1042,4 +1042,17 @@ test('una sección mezcla compases de 4/4, 2/4 y 5/4 sin partir las filas', { ta
 		expect((await group('1-1').boundingBox())!.x).toBe((await group('0-1').boundingBox())!.x)
 	}
 	await page.screenshot({ path: test.info().outputPath('compases.png'), fullPage: true })
+
+	// En el PDF cada compás va entero en su línea y lleva la cifra donde cambia.
+	if (test.info().project.name === 'iphone') return
+	await page.evaluate(() => { window.print = () => {} })
+	await page.getByRole('button', { name: 'Más opciones', exact: true }).filter({ visible: true }).first().click()
+	await page.getByText('Imprimir PDF', { exact: true }).last().click()
+	const lines = page.locator('.print-line')
+	await expect(lines).toHaveCount(3)
+	await expect(lines.nth(0).locator('.print-group')).toHaveCount(4)
+	await expect(lines.nth(1).locator('.print-group')).toHaveCount(2)
+	await expect(lines.nth(2).locator('.print-group')).toHaveCount(5)
+	await expect(page.locator('.print-group[data-meter]')).toHaveCount(2)
+	await expect(lines.nth(1).locator('.print-group').first()).toHaveAttribute('data-meter', '2/4')
 })

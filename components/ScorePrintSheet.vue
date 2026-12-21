@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Instrument, Section } from '@/stores/songStore'
 import { normalizeArrangementItemRepeats } from '@/utils/composition'
-import { getSectionCut, isCutPulse } from '@/utils/sectionCut'
+import { getRowMeter, getRowPulses, getSectionCut, isCutPulse } from '@/utils/sectionCut'
 
 defineProps<{ printShareUrl?: string, printQrDataUrl?: string }>()
 
@@ -54,24 +54,32 @@ const manoteoLegend = computed(() => {
 	return ''
 })
 
-function splitInChunks<T>(items: T[], size: number): T[][] {
-	const chunkSize = Math.max(1, Math.floor(size || 1))
-	const chunks: T[][] = []
-
-	for (let index = 0; index < items.length; index += chunkSize) {
-		chunks.push(items.slice(index, index + chunkSize))
+// Lines hold whole bars, up to the usual pulses per line: a 2/4 or 5/4 bar never straddles two lines.
+function splitInLines<T>(bars: T[][], size: number): T[][] {
+	const lines: T[][] = []
+	for (const bar of bars) {
+		const last = lines.at(-1)
+		if (last && last.length + bar.length <= size) last.push(...bar)
+		else lines.push([...bar])
 	}
+	return lines
+}
 
-	return chunks
+// With bars of different length, short lines keep the usual pulse width so pulses stay aligned.
+function printColumns(section: Section, pulses: number) {
+	return new Set(getRowPulses(section)).size > 1 ? Math.max(PRINT_BARS_PER_LINE, pulses) : pulses
 }
 
 // Cut pulses stay as empty cells so every printed line keeps its bars aligned.
 function getPrintableInstrumentLines(section: Section, instrument: Instrument, repeats = 1) {
 	const cut = getSectionCut(section)
 	const count = normalizeArrangementItemRepeats(repeats)
-	const groups = Array.from({ length: count }, (_, repeat) =>
-		instrument.noteLines.flatMap((line, row) => line.map((group, beat) => ({
+	const names = cut.rowPulses.map((pulses, row) => getRowMeter(section, pulses, row))
+	const bars = Array.from({ length: count }, (_, repeat) =>
+		instrument.noteLines.map((line, row) => line.map((group, beat) => ({
 			cut: isCutPulse(cut, row, beat) && (row === 0 && beat < cut.start ? repeat === 0 : repeat === count - 1),
+			// Bars that change the time signature print it, as in the editor.
+			meter: !beat && names[row] !== (row ? names[row - 1] : repeat ? names.at(-1) : section.beat.name) ? names[row] : undefined,
 			notes: group.map((note, index) => {
 				const hits = Array.isArray(note) ? note : [note]
 				return hits.map((hit, sub) => ({
@@ -81,7 +89,7 @@ function getPrintableInstrumentLines(section: Section, instrument: Instrument, r
 			})
 		})))
 	).flat()
-	return splitInChunks(groups, PRINT_BARS_PER_LINE)
+	return splitInLines(bars, PRINT_BARS_PER_LINE)
 }
 
 // Cells share the group width evenly: shrink the type once the widest cell would no longer fit.
@@ -144,12 +152,12 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 					v-for="(line, lineIndex) in getPrintableInstrumentLines(block.section, instrument, block.repeats)"
 					:key="`${block.key}:${instrument.id}:line-${lineIndex}`"
 					class="print-line"
-					:style="{ gridTemplateColumns: `repeat(${line.length}, minmax(0, 1fr))` }"
+					:style="{ gridTemplateColumns: `repeat(${printColumns(block.section, line.length)}, minmax(0, 1fr))` }"
 				>
 					<div
 						v-for="(group, groupIndex) in line"
 						:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}`"
-						class="print-group"
+						class="print-group" :data-meter="group.meter"
 						:class="{ 'print-dense': isDenseGroup(group.notes, !!instrument.sticking), 'print-cut': group.cut }"
 						:style="{ gridTemplateColumns: `repeat(${group.notes.length}, minmax(0, 1fr))` }"
 					>
@@ -319,6 +327,23 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 
 .print-fingered .print-hit + .print-hit {
 	border-left: 1px dotted #999;
+}
+
+.print-line:has([data-meter]) {
+	margin-top: 14px;
+}
+
+.print-group[data-meter] {
+	position: relative;
+}
+
+.print-group[data-meter]::before {
+	content: attr(data-meter);
+	position: absolute;
+	top: -14px;
+	left: 0;
+	font-size: 10px;
+	font-weight: bold;
 }
 
 .print-group.print-cut {
