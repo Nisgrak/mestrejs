@@ -42,7 +42,7 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 		}
 		samples.set(url, buffer)
 	}
-	const start = context.currentTime + 0.04
+	let start = context.currentTime + 0.04
 	const duration = score.duration / 1000
 	const active = new Map<AudioBufferSourceNode, number>()
 	// Last stroke scheduled on each track, faded out when the next one starts.
@@ -51,44 +51,65 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 	let index = 0
 	let stopped = false
 	let lastCycle = repeat ? Infinity : 0
-	const downbeat = start + score.pickup / 1000
+	const downbeat = () => start + score.pickup / 1000
+	let horizon = 4
+	let previous = context.currentTime
+	let resumeAt = 0
+	let stableTicks = 0
+
+	function nextTime() {
+		return cycle <= lastCycle && score.events.length
+			? start + cycle * duration + score.events[index].time / 1000
+			: Infinity
+	}
 
 	function refill() {
 		if (stopped || duration <= 0) return
 		const now = context.currentTime
-		if (now >= downbeat + (lastCycle + 1) * duration) {
+		const gap = now - previous
+		previous = now
+		const pending = nextTime()
+		// Shift the remaining score before checking for completion, even after a long stall.
+		if (pending < now) {
+			resumeAt = now + 0.04
+			start += resumeAt - pending
+		}
+		if (gap > .5 || pending < now) {
+			horizon = Math.min(10, Math.max(horizon + 1, gap + 1))
+			stableTicks = 0
+		} else if (++stableTicks >= 20) {
+			horizon = Math.max(2, horizon - 1)
+			stableTicks = 0
+		}
+		if (now >= downbeat() + (lastCycle + 1) * duration) {
 			stop()
 			ended()
 			return
 		}
 		while (cycle <= lastCycle && score.events.length) {
 			const event = score.events[index]
-			const time = start + cycle * duration + event.time / 1000
-			if (time > now + 4) break
+			const at = nextTime()
+			if (at > now + horizon) break
 			const sample = samples.get(event.url)!
-			const late = Math.max(0, now - time)
-			if (late < sample.duration) {
-				const source = context.createBufferSource()
-				source.buffer = sample
-				const gain = context.createGain()
-				gain.gain.value = event.volume
-				source.connect(gain).connect(output(event.channel))
-				active.set(source, cycle)
-				source.onended = () => {
-					active.delete(source)
-					source.disconnect()
-					gain.disconnect()
+			const source = context.createBufferSource()
+			source.buffer = sample
+			const gain = context.createGain()
+			gain.gain.value = event.volume
+			source.connect(gain).connect(output(event.channel))
+			active.set(source, cycle)
+			source.onended = () => {
+				active.delete(source)
+				source.disconnect()
+				gain.disconnect()
+			}
+			source.start(at, 0)
+			if (event.voice) {
+				const previous = ringing.get(event.voice)
+				if (previous && at > previous.at) {
+					previous.gain.gain.setValueAtTime(previous.volume, at)
+					previous.gain.gain.linearRampToValueAtTime(0, at + chokeFadeMs / 1000)
 				}
-				const at = Math.max(time, now)
-				source.start(at, late)
-				if (event.voice) {
-					const previous = ringing.get(event.voice)
-					if (previous && at > previous.at) {
-						previous.gain.gain.setValueAtTime(previous.volume, at)
-						previous.gain.gain.linearRampToValueAtTime(0, at + chokeFadeMs / 1000)
-					}
-					ringing.set(event.voice, { gain, volume: event.volume, at })
-				}
+				ringing.set(event.voice, { gain, volume: event.volume, at })
 			}
 			if (++index === score.events.length) {
 				index = 0
@@ -110,7 +131,11 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 	const timer = setInterval(refill, 250)
 	refill()
 	return {
-		downbeat, stop,
+		get downbeat() { return downbeat() },
+		get elapsedMs() {
+			return Math.max(0, Math.max(resumeAt, Math.min(context.currentTime, nextTime())) - downbeat()) * 1000
+		},
+		stop,
 		setLevels(next: Map<string, number>) {
 			levels = next
 			for (const [id, channel] of channels) {
@@ -118,7 +143,7 @@ export function startScorePlayback(context: AudioContext, score: Score, repeat: 
 			}
 		},
 		set loop(value: boolean) {
-			lastCycle = value ? Infinity : Math.max(0, Math.floor((context.currentTime - downbeat) / duration))
+			lastCycle = value ? Infinity : Math.max(0, Math.floor((context.currentTime - downbeat()) / duration))
 			for (const [source, scheduledCycle] of active) {
 				if (scheduledCycle > lastCycle) source.stop()
 			}

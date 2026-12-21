@@ -509,7 +509,7 @@ function runSectionPlaybackFrame(runId: number) {
 		return
 	}
 
-	const elapsedMs = sectionAudioContext ? Math.max(0, (sectionAudioContext.currentTime - sectionPlaybackStartedAtSec) * 1000) : 0
+	const elapsedMs = sectionPlaybackSource?.elapsedMs ?? 0
 
 	const playheadMs = elapsedMs % sectionPlaybackDurationMs + getSectionWindow(props.section, songStore.bpm).fromMs
 	if (sectionDebugFrameCount < 5) {

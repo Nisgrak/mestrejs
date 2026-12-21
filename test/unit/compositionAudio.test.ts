@@ -16,15 +16,14 @@ function block(repeats: number, sectionId = section.id) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('acepta exactamente cinco minutos e ignora las referencias eliminadas', () => {
-	expect(assertCanRenderCompositionAudio([block(150), block(900, 'missing')], [section], 120))
-		.toEqual({ totalDurationMs: 300000, renderedSections: 150 })
+it('acepta más de cinco minutos e ignora las referencias eliminadas', () => {
+	expect(assertCanRenderCompositionAudio([block(151), block(900, 'missing')], [section], 120))
+		.toEqual({ totalDurationMs: 302000, renderedSections: 151 })
 })
 
 it.each([
-	{ repeats: 151, options: {}, reason: 'duration' },
 	{ repeats: 150, options: { maxDurationMs: 299999 }, reason: 'duration' },
-	{ repeats: 1001, options: { maxDurationMs: Infinity }, reason: 'rendered-sections' }
+	{ repeats: 1001, options: {}, reason: 'rendered-sections' }
 ])('rechaza $repeats repeticiones por $reason antes de descargar audio', async ({ repeats, options, reason }) => {
 	const fetch = vi.fn()
 	vi.stubGlobal('fetch', fetch)

@@ -1826,7 +1826,7 @@ function runPlaybackFrame(runId: number) {
 		return
 	}
 
-	const elapsedMs = playbackAudioContext ? Math.max(0, (playbackAudioContext.currentTime - playbackStartedAtSec) * 1000) : 0
+	const elapsedMs = playbackSource?.elapsedMs ?? 0
 
 	const playheadMs = elapsedMs % playbackDurationMs
 	if (playbackDebugFrameCount < 5) {

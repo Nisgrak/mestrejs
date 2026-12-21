@@ -31,7 +31,6 @@ export interface CompositionAudioRenderStats {
 	renderedSections: number
 }
 
-export const MAX_COMPOSITION_AUDIO_DURATION_MS = 5 * 60 * 1000
 export const MAX_COMPOSITION_AUDIO_RENDERED_SECTIONS = 1000
 
 export type CompositionAudioRenderLimitReason = 'duration' | 'rendered-sections'
@@ -121,7 +120,7 @@ export function assertCanRenderCompositionAudio(
 	options: CompositionAudioRenderLimitOptions = {}
 ): CompositionAudioRenderStats {
 	const limits = {
-		maxDurationMs: options.maxDurationMs ?? MAX_COMPOSITION_AUDIO_DURATION_MS,
+		maxDurationMs: options.maxDurationMs ?? Infinity,
 		maxRenderedSections: options.maxRenderedSections ?? MAX_COMPOSITION_AUDIO_RENDERED_SECTIONS
 	}
 	const stats = getCompositionAudioRenderStats(arrangement, sectionLibrary, bpm)

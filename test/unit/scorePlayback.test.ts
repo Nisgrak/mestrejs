@@ -100,3 +100,34 @@ it('apaga con un fundido el golpe anterior de la misma pista en directo', () => 
 	expect(gains[1].linearRampToValueAtTime).not.toHaveBeenCalled()
 	playback.stop()
 })
+
+it('recupera golpes pendientes tras un bloqueo y amplía la precarga', () => {
+	vi.useFakeTimers()
+	try {
+		const start = vi.fn()
+		const ended = vi.fn()
+		const context = {
+			currentTime: 0,
+			createBuffer: () => ({ getChannelData: () => new Float32Array(2), duration: .1 }),
+			createGain: () => ({ gain: {}, connect: vi.fn() }),
+			createBufferSource: () => ({ start, stop: vi.fn(), connect: (gain: unknown) => gain })
+		}
+		const samples = new Map([['a', Float32Array.of(1, 0)]])
+		const events = [0, 5000, 11000].map(time => ({ time, url: 'a', volume: 1 }))
+		const playback = startScorePlayback(context as unknown as AudioContext,
+			{ samples, events, duration: 12000, pickup: 0 }, false, ended)
+		expect(start).toHaveBeenCalledTimes(1)
+		context.currentTime = 18
+		expect(playback.elapsedMs).toBeCloseTo(5000)
+		vi.advanceTimersByTime(250)
+		expect(ended).not.toHaveBeenCalled()
+		expect(playback.elapsedMs).toBeCloseTo(5000)
+		expect(start.mock.calls[1]).toEqual([18.04, 0])
+		expect(start.mock.calls[2]![0]).toBeCloseTo(24.04)
+		context.currentTime = 25.1
+		vi.advanceTimersByTime(250)
+		expect(ended).toHaveBeenCalledOnce()
+	} finally {
+		vi.useRealTimers()
+	}
+})
