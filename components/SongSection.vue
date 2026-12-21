@@ -17,14 +17,14 @@
 			<div
 				class="section-actions flex h-10 shrink-0 items-center gap-0 overflow-hidden rounded-md border border-slate-200 md:h-9"
 			>
-				<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir sección'">
+				<UTooltip :text="playing ? 'Parar sección' : 'Reproducir sección'">
 					<UButton
 						class="h-full rounded-none rounded-l-md"
 						color="primary"
-						:disabled="!section.instruments.length || (songStore.playing && !playing)"
+						:disabled="!playing && (!section.instruments.length || songStore.playing)"
 						:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
 						@click="playing ? pause() : play()"
-						:aria-label="playing ? 'Pausar reproducción' : 'Reproducir sección'"
+						:aria-label="playing ? 'Parar sección' : 'Reproducir sección'"
 					/>
 				</UTooltip>
 				<UTooltip v-if="!reading && section.instruments.length" text="Añadir instrumento">

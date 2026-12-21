@@ -46,7 +46,7 @@ test('la canción larga programa el audio sin montar las demás secciones ni la 
 	const delay = Number(await page.locator('body').getAttribute('data-first-hit'))
 	// 14 silencios de semicorchea a 90 bpm antes del primer golpe.
 	expect(delay).toBeCloseTo(14 * 60 / 90 / 4 + .04, 1)
-	await button('Pausar reproducción').click()
+	await button('Parar reproducción').click()
 	await expect(button('Reproducir canción')).toBeVisible()
 })
 
@@ -182,7 +182,7 @@ test('el reloj de audio se recupera tras una suspensión y permite detener la ca
 	expect(await audio.evaluate(c => c.currentTime)).toBe(frozen)
 	await audio.evaluate(c => c.resume())
 	await expect.poll(() => audio.evaluate(c => c.currentTime)).toBeGreaterThan(frozen)
-	await button('Pausar reproducción').click()
+	await button('Parar reproducción').click()
 	await expect(button('Reproducir canción')).toBeVisible()
 })
 
@@ -339,6 +339,7 @@ for (const view of ['horizontal', 'vertical']) {
 			await button('Vista').click()
 			await page.getByRole('switch', {name:'Vista horizontal'}).click()
 			await page.keyboard.press('Escape')
+			await expect(page.locator('.view-menu')).toBeHidden()
 		}
 
 		// Freeze only the clock read by the playhead. Step through the score without relying on timer precision.
@@ -367,6 +368,10 @@ for (const view of ['horizontal', 'vertical']) {
 					await frame()
 					await frame()
 					await frame()
+					const box = [...document.querySelectorAll('[data-playback-toolbar] button[aria-label="Parar reproducción"]')].map(el => el.getBoundingClientRect()).find(rect => rect.width)
+					if (!box || !document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('[aria-label="Parar reproducción"]')) {
+						issues.push(`Paso ${step}: botón de parada inaccesible`)
+					}
 					const notes = document.querySelectorAll('.instrument .note')
 					const target = sub === null ? notes[index] : notes[index]?.querySelectorAll('.hit-content')[sub]
 					if (notes.length !== (step >= 80 && step < 96 ? 16 : 80) ||
@@ -384,7 +389,7 @@ for (const view of ['horizontal', 'vertical']) {
 			}
 			return issues
 		})
-		await button('Pausar reproducción').click()
+		await button('Parar reproducción').click()
 		expect(failures).toEqual([])
 		await expect(page.locator('.instrument [class~="!border-red-600"]')).toHaveCount(0)
 	})
@@ -586,7 +591,7 @@ test('la S modifica los canales en directo en sección y canción', async ({ pag
 		await expect(page.locator('body')).toHaveAttribute('data-mix', /10|01/)
 		await button('Solo Caja principal').click()
 		await expect(page.locator('body')).toHaveAttribute('data-mix', /11$/)
-		await button('Pausar reproducción').click()
+		await button('Parar reproducción').click()
 	}
 })
 
@@ -754,7 +759,7 @@ test('leer y editar mantienen la posición horizontal y solo avanzan al salir de
 	await page.waitForFunction(() => Array.from(document.querySelectorAll('.note')).findIndex(el => el.classList.contains('sounding')) >= 7, null, {timeout:5000})
 	expect(await area.evaluate(el => el.scrollLeft)).toBe(0)
 	await expect.poll(() => area.evaluate(el => el.scrollLeft), {timeout:5000}).toBeGreaterThan(0)
-	await button('Pausar reproducción').click()
+	await button('Parar reproducción').click()
 })
 
 test('Vista permite ocultar y recuperar la navegación sin deformar los interruptores', {tag:'@mobile'}, async ({page}) => {
@@ -887,19 +892,19 @@ test('el audio interrumpido por iOS no bloquea la reproducción al volver', { ta
 	// Con la canción sonando, al volver a la página sin poder reanudar, el botón vuelve a «Reproducir».
 	await button('Reproducir canción').click()
 	await page.waitForFunction(() => 'playbackContext' in window)
-	await expect(button('Pausar reproducción')).toBeVisible()
+	await expect(button('Parar reproducción')).toBeVisible()
 	await interrupt()
 	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 	await expect(button('Reproducir canción')).toBeVisible({ timeout: 5000 })
 
 	// La siguiente reproducción sustituye el contexto bloqueado por uno nuevo y suena.
 	await button('Reproducir canción').click()
-	await expect(button('Pausar reproducción')).toBeVisible()
+	await expect(button('Parar reproducción')).toBeVisible()
 	await expect.poll(() => page.evaluate(() => {
 		const audio = window as Audio
 		return audio.playbackContext !== audio.interrupted && audio.playbackContext.state === 'running'
 	}), { timeout: 5000 }).toBe(true)
-	await button('Pausar reproducción').click()
+	await button('Parar reproducción').click()
 })
 
 async function cutStart(page: Page) {
@@ -979,4 +984,35 @@ test('al leer colorea las manos o los tipos de golpe con su leyenda', { tag: '@m
 	await page.keyboard.press('Escape')
 	await expect(palette.getByRole('button', { name: 'X' })).not.toHaveAttribute('style', /color/)
 	await expect(palette.getByRole('button', { name: '—' })).toHaveCSS('color', 'rgb(15, 118, 110)')
+})
+
+test('Parar sigue al alcance durante la canción y el corte', { tag: '@mobile' }, async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 640 })
+	const button = await openScore(page, [16])
+	for (const play of ['Reproducir canción', 'Reproducir sección']) {
+		await button(play).click()
+		await expect(page.locator('.sounding')).not.toHaveCount(0)
+		const stop = page.locator('[data-playback-toolbar]').getByRole('button', { name: 'Parar reproducción' })
+		await page.evaluate(() => {
+			window.scrollTo(0, document.body.scrollHeight)
+			const tools = document.querySelector('.mobile-tools')!
+			tools.scrollLeft = tools.scrollWidth
+		})
+		await expect(stop).toBeInViewport({ ratio: 1 })
+		await expect(stop).toHaveText('Parar')
+		const box = (await stop.boundingBox())!
+		// A locator click would scroll an inaccessible button back into view.
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+		await expect(button('Reproducir canción')).toBeVisible()
+		await expect(page.locator('.sounding')).toHaveCount(0)
+	}
+})
+
+test('Escape detiene la reproducción desde la partitura', async ({ page }) => {
+	const button = await openScore(page, [5])
+	await button('Reproducir canción').click()
+	await expect(page.locator('.sounding')).not.toHaveCount(0)
+	await page.keyboard.press('Escape')
+	await expect(button('Reproducir canción')).toBeVisible()
+	await expect(page.locator('.sounding')).toHaveCount(0)
 })

@@ -51,16 +51,18 @@
 						:class="isMobileViewport ? 'hidden' : 'hidden md:flex'"
 					>
 						<!-- Playback controls -->
-						<div class="flex items-center gap-1">
-							<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir canción'">
+						<div class="contents">
+							<UTooltip :text="songStore.playing ? 'Parar reproducción' : 'Reproducir canción'">
 								<UButton
 									color="primary"
 									size="sm"
 									class="h-9"
-									:disabled="displaySections.length === 0"
-									:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
-									@click="playing ? pause() : play()"
-									:aria-label="playing ? 'Pausar reproducción' : 'Reproducir canción'"
+									:class="{ 'sticky left-0 z-10 shrink-0': songStore.playing }"
+									:disabled="!songStore.playing && displaySections.length === 0"
+									:label="songStore.playing ? 'Parar' : undefined"
+									:icon="songStore.playing ? 'i-lucide-square' : 'i-lucide-play'"
+									@click="songStore.playing ? pause() : play()"
+									:aria-label="songStore.playing ? 'Parar reproducción' : 'Reproducir canción'"
 								/>
 							</UTooltip>
 							<UTooltip :text="songStore.repeat ? 'Desactivar repetición' : 'Activar repetición'">
@@ -191,16 +193,18 @@
 								:aria-label="mobileSidePanelOpen ? 'Cerrar panel lateral' : 'Abrir panel lateral'"
 							/>
 						</UTooltip>
-						<UTooltip :text="playing ? 'Pausar reproducción' : 'Reproducir canción'">
+						<UTooltip :text="songStore.playing ? 'Parar reproducción' : 'Reproducir canción'">
 							<UButton
 								color="primary"
 								size="sm"
 								class="h-8 shrink-0"
-								:disabled="displaySections.length === 0"
-								:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
-								v-help="{ title: playing ? 'Pausar' : 'Reproducir', text: 'Reproduce la canción entera siguiendo la composición. En el editor, el botón del corte reproduce solo ese corte.' }"
-								@click="playing ? pause() : play()"
-								:aria-label="playing ? 'Pausar reproducción' : 'Reproducir canción'"
+								:class="{ 'sticky left-0 z-10': songStore.playing }"
+								:disabled="!songStore.playing && displaySections.length === 0"
+								:label="songStore.playing ? 'Parar' : undefined"
+								:icon="songStore.playing ? 'i-lucide-square' : 'i-lucide-play'"
+								v-help="{ title: songStore.playing ? 'Parar' : 'Reproducir', text: 'Reproduce la canción entera siguiendo la composición. En el editor, el botón del corte reproduce solo ese corte.' }"
+								@click="songStore.playing ? pause() : play()"
+								:aria-label="songStore.playing ? 'Parar reproducción' : 'Reproducir canción'"
 							/>
 						</UTooltip>
 						<UTooltip :text="songStore.repeat ? 'Desactivar repetición' : 'Activar repetición'">
@@ -1931,6 +1935,12 @@ async function play() {
 	}
 }
 
+function stopPlaybackOnEscape(event: KeyboardEvent) {
+	if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !songStore.playing) return
+	if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
+	pause()
+}
+
 function pause(fullPause = true) {
 	playbackRunId++
 	playing.value = false
@@ -2608,6 +2618,7 @@ onMounted(async () => {
 	}
 
 	updateResponsiveMode()
+	window.addEventListener('keydown', stopPlaybackOnEscape)
 	window.addEventListener('resize', updateResponsiveMode)
 	window.addEventListener('orientationchange', updateResponsiveMode)
 	window.addEventListener('beforeunload', handleBeforeUnload)
@@ -2646,6 +2657,7 @@ onBeforeUnmount(() => {
 		return
 	}
 
+	window.removeEventListener('keydown', stopPlaybackOnEscape)
 	window.removeEventListener('resize', updateResponsiveMode)
 	window.removeEventListener('orientationchange', updateResponsiveMode)
 	window.removeEventListener('beforeunload', handleBeforeUnload)
