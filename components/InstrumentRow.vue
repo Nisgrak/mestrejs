@@ -2,7 +2,7 @@
 	<div class="instrument" :class="'beat-' + beat.name">
 		<Teleport v-if="toolbar && active && !reading" :to="toolbar">
 			<PulseLens v-if="lens && lensGroup" :group="lensGroup" :row="lens.row" :pulse="lens.g"
-				:first="!lens.row && !lens.g" :last="lens.row === instrument.noteLines.length - 1 && lens.g === beat.numOfGroups - 1"
+				:first="!lens.row && !lens.g" :last="lens.row === instrument.noteLines.length - 1 && lens.g === instrument.noteLines[lens.row].length - 1"
 				:sounds="sounds" :dividing="divide"
 				@move="moveLens" @close="lens = undefined" @edit="editLens" />
 			<div class="track-controls">
@@ -115,8 +115,9 @@
 					:class="{ marked }" :style="{gridRow: gridRow(row,g), gridColumn: 1}"
 					:title="instrument.alias" @click="emit('activate')">{{ instrument.alias || songStore.instruments[instrument.type].name }}</button>
 				<div :data-group="row+'-'+g" class="score-group" :data-count="track === 0 ? g+1 : undefined"
+					:data-meter="track === 0 && !g ? layout?.meters[row] : undefined"
 					:class="{ magnified: active && lens?.row === row && lens.g === g, marked, downbeat: !g, shaded: g%2, 'cut-pulse': cut && isCutPulse(cut, row, g) }"
-					:style="{ flexBasis: pulseWidths[row]?.[g], gridRow: gridRow(row,g), gridColumn: (oneVoice ? 1 : 2) + (horizontalView ? row * beat.numOfGroups + g : g % columns) }"
+					:style="{ flexBasis: pulseWidths[row]?.[g], gridRow: gridRow(row,g), gridColumn: (oneVoice ? 1 : 2) + (horizontalView ? (layout?.starts[row] ?? row * beat.numOfGroups) + g : g % columns) }"
 					@pointerdown="startStroke" @pointermove="moveStroke"
 					@pointerup="endStroke" @pointercancel="endStroke" @lostpointercapture="endStroke"
 					@click.capture="intercept($event,row,g)">
@@ -147,7 +148,7 @@
 		<UModal
 			v-model:open="showDialogNotes"
 			title="Cambio de compases"
-			description="Ajusta los grupos de notas por línea."
+			description="Ajusta los pulsos de cada línea (2/4, 5/4…) y las notas de cada pulso."
 		>
 			<template #body>
 				<UAlert
@@ -162,7 +163,16 @@
 					:key="index"
 					class="mb-3"
 				>
-					<p class="mb-2">Línea {{ index + 1 }}</p>
+					<div class="mb-2 flex items-center justify-between gap-3">
+						<p>Línea {{ index + 1 }}</p>
+						<label class="flex items-center gap-2 text-xs">Pulsos
+							<select class="rounded border border-slate-300 bg-white px-2 py-1" :value="noteLine.length"
+								:aria-label="`Pulsos de la línea ${index + 1}`"
+								@change="resizeRow(index, $event)">
+								<option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
+							</select>
+						</label>
+					</div>
 					<div class="grid grid-cols-4 gap-5">
 						<div
 							v-for="(group, indexGroup) in noteLine"
@@ -256,6 +266,7 @@ const props = defineProps<{
 	instrument: Instrument
 	beat: Beat
 	cut?: ReturnType<typeof getSectionCut>
+	layout?: { lines: number[], starts: number[], meters: (string | undefined)[] }
 	colorBy?: 'none' | 'hands' | 'hits'
 	reading: boolean
 	horizontalView: boolean
@@ -290,7 +301,8 @@ const pulseWidths = computed(() => {
 })
 function gridRow(row: number, group: number) {
 	if (props.horizontalView) return props.track + 1
-	return (row * Math.ceil(props.beat.numOfGroups / props.columns) + Math.floor(group / props.columns)) * props.tracks + props.track + 1
+	const line = props.layout?.lines[row] ?? row * Math.ceil(props.beat.numOfGroups / props.columns)
+	return (line + Math.floor(group / props.columns)) * props.tracks + props.track + 1
 }
 
 // A stroke is confined to the active instrument, even across pulse boundaries.
@@ -353,10 +365,14 @@ const lensGroup = computed(() => lens.value && props.instrument.noteLines[lens.v
 watch([() => props.columns, () => props.horizontalView, () => props.beat.name, () => props.instrument.noteLines.length], () => { lens.value = undefined })
 function moveLens(step: number) {
 	if (!lens.value) return
-	const groups = props.beat.numOfGroups
-	const next = lens.value.row * groups + lens.value.g + step
-	lens.value = {row: Math.floor(next / groups), g: next % groups}
-	scrollToNote(next * props.beat.beatsPerBar)
+	// Bars may have different pulses, so walk the pulses in order instead of assuming a fixed bar.
+	const pulses = props.instrument.noteLines.flatMap((line, row) => line.map((_, g) => ({row, g})))
+	const index = pulses.findIndex(({row, g}) => row === lens.value!.row && g === lens.value!.g) + step
+	const next = pulses[index]
+	if (!next) return
+	lens.value = next
+	const notes = props.instrument.noteLines.flat().slice(0, index).reduce((sum, group) => sum + group.length, 0)
+	scrollToNote(notes)
 }
 function editLens(i: number, sub: number) {
 	if (!lens.value || !lensGroup.value) return
@@ -482,7 +498,7 @@ const showDialogNotes = ref(false)
 const showDeleteInstrumentModal = ref(false)
 const showVolumeModal = ref(false)
 const notesRefs = useTemplateRefsList<InstanceType<typeof Note>>()
-const emit = defineEmits(['update:instrument', 'remove', 'duplicate', 'activate', 'move'])
+const emit = defineEmits(['update:instrument', 'remove', 'duplicate', 'activate', 'move', 'resize-row'])
 watch(() => [props.beat.name, props.instrument.noteLines.length], ([name, length], previous) => {
 	if (previous && (previous[0] !== name || previous[1] !== length)) history.value = []
 })
@@ -493,6 +509,7 @@ function confirmDeleteInstrument() {
 }
 
 let addRow = () => {
+	// A new bar takes the section's usual pulses, even after a 2/4 or 5/4 bar.
 	emit('update:instrument', { ...props.instrument, noteLines: [...props.instrument.noteLines, generateNewLine(props.beat.numOfGroups, props.beat.beatsPerBar)] })
 }
 
@@ -530,6 +547,13 @@ function onVolumeInput(value: number | number[] | undefined) {
 function toggleMute() {
 	const nextVolume = props.instrument.vol === 0 ? 1 : 0
 	emit('update:instrument', Object.assign(props.instrument, { vol: nextVolume }))
+}
+
+function resizeRow(row: number, event: Event) {
+	const pulses = Number.parseInt((event.target as HTMLSelectElement).value, 10)
+	if (!(pulses >= 1)) return
+	history.value = []
+	emit('resize-row', row, pulses)
 }
 
 function resizeGroup(index: number, indexGroup: number, event: Event) {

@@ -1016,3 +1016,30 @@ test('Escape detiene la reproducción desde la partitura', async ({ page }) => {
 	await expect(button('Reproducir canción')).toBeVisible()
 	await expect(page.locator('.sounding')).toHaveCount(0)
 })
+
+test('una sección mezcla compases de 4/4, 2/4 y 5/4 sin partir las filas', { tag: '@mobile' }, async ({ page }) => {
+	const noteLines = [
+		[[1, 0, 0, 0], [0, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0]],
+		[[1, 0, 0, 0], [2, 0, 0, 0]],
+		[[1, 0, 0, 0], [0, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [3, 0, 0, 0]]
+	]
+	const section = { id: 'm', name: 'Mixta', beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 4 },
+		instruments: [{ id: 't', type: 5, alias: 'Timbal', lines: 3, vol: 1, noteLines }] }
+	await page.route('**/api/partitures/' + id, route => route.fulfill({
+		json: { id, version: 5, name: 'Ensayo', bpm: 90, song: [section], sectionLibrary: [section],
+			arrangement: [{ id: 'a', sectionId: 'm', repeats: 1 }], visibility: 'public', can_manage: false }
+	}))
+	await page.goto('/canvas/' + id)
+	await expect(page.locator('.note')).toHaveCount(44)
+	const group = (key: string) => page.locator(`[data-group="${key}"]`).filter({ visible: true }).first()
+	await expect(group('1-0')).toHaveAttribute('data-meter', '2/4')
+	await expect(group('2-0')).toHaveAttribute('data-meter', '5/4')
+	await expect(group('0-0')).not.toHaveAttribute('data-meter')
+	if (!test.info().project.name.includes('iphone')) {
+		// The 5/4 bar stays on one line and the 2/4 bar keeps its pulses under the 4/4 ones.
+		const top = async (key: string) => (await group(key).boundingBox())!.y
+		expect(await top('2-4')).toBe(await top('2-0'))
+		expect((await group('1-1').boundingBox())!.x).toBe((await group('0-1').boundingBox())!.x)
+	}
+	await page.screenshot({ path: test.info().outputPath('compases.png'), fullPage: true })
+})

@@ -266,6 +266,8 @@ button,
 .is-mobile.is-horizontal:not(.is-reading) .listen-select { max-width:150px }
 .section .score-group[data-count] { position:relative; margin-top:20px }
 .score-group[data-count]::before { content:attr(data-count); position:absolute; top:-18px; left:4px; font-size:11px; font-weight:600; color:#71717a }
+/* Bars that change the time signature (a 2/4 or 5/4 bar inside a 4/4 section) show it beside the count. */
+.score-group[data-meter]::after { content:attr(data-meter); position:absolute; top:-18px; left:16px; font-size:11px; font-weight:700; color:#9a3412 }
 .section .score-group.magnified { outline:2px solid var(--ui-primary); outline-offset:-2px }
 .section.is-reading .score-line .note { border-color:#ececec; height:32px }
 .section.is-reading .score-line .note.with-hands { height:47px }

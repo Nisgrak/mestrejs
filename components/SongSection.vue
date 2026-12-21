@@ -93,7 +93,7 @@
 							v-show="!solo || instrument === active"
 							v-model:mode="mode"
 							v-model:editing="editing"
-							:instrument="instrument" :beat="section.beat" :cut="cut" :color-by="colorBy" :reading="reading"
+							:instrument="instrument" :beat="section.beat" :cut="cut" :layout="layout" :color-by="colorBy" :reading="reading"
 							:toolbar="toolbar" :horizontal-view="horizontalView" :overview="overview"
 							:one-voice="oneVoice" :active="instrument === active" :marked="!oneVoice && instrument === active && (!reading || view !== 0)"
 							:show-hands="editing || showHands"
@@ -103,6 +103,7 @@
 							@duplicate="duplicateInstrument(index)"
 							@move="moveInstrument(index, $event)"
 							@remove="emit('update:section', {...section, instruments: section.instruments.filter((_,i)=>i!==index)})"
+							@resize-row="resizeRow"
 						/>
 					</div>
 				</div>
@@ -174,7 +175,8 @@ import { generateNewLine } from '../utils/lines'
 
 import { createId } from '@/utils/id';
 import { prepareScore } from '@/utils/compositionAudio';
-import { getPlayedDurationMs, getSectionCut, getSectionWindow } from '@/utils/sectionCut';
+import { getPlayedDurationMs, getRowMeter, getSectionCut, getSectionWindow } from '@/utils/sectionCut';
+import { pruneSticking } from '@/utils/sticking';
 import {
 	configurePlaybackAudioSession,
 	getAudioContextDiagnostics,
@@ -254,14 +256,34 @@ const editing = ref(false)
 watch(reading, () => { editing.value = false })
 const mode = ref<'cycle' | 'paint'>('cycle')
 const zoom = ref(props.section.beat.numOfGroups === 2 ? 1 : 2)
+// The widest bar sets the line, so 2/4 and 4/4 bars keep their pulses aligned and a 5/4 bar is not split.
+const lineWidth = computed(() => Math.max(props.section.beat.numOfGroups, ...cut.value.rowPulses))
 function zoomLabel(n: number) {
-	return n * props.section.beat.beatsPerBar + (n === props.section.beat.numOfGroups ? ' · Vista' : n === 1 ? ' · Zoom' : ' · Mitad')
+	return n * props.section.beat.beatsPerBar + (n === lineWidth.value ? ' · Vista' : n === 1 ? ' · Zoom' : ' · Mitad')
 }
-const zoomChoices = computed(() => props.section.beat.numOfGroups === 2 ? [2,1] : [4,2,1])
-const overview = computed(() => !reading.value && !editing.value && props.mobile && !props.horizontalView && zoom.value === props.section.beat.numOfGroups)
-const columns = computed(() => reading.value || !props.mobile || props.horizontalView ? props.section.beat.numOfGroups : zoom.value)
+const zoomChoices = computed(() => lineWidth.value === 2 ? [2,1] : [...new Set([lineWidth.value,2,1])])
+const overview = computed(() => !reading.value && !editing.value && props.mobile && !props.horizontalView && zoom.value === lineWidth.value)
+const columns = computed(() => reading.value || !props.mobile || props.horizontalView ? lineWidth.value : zoom.value)
+// Where each bar starts: its first grid line (stacked view) and its first column (horizontal view),
+// plus the time signature to print on bars that change it.
+const layout = computed(() => {
+	const { rowPulses } = cut.value
+	const lines: number[] = []
+	const starts: number[] = []
+	let line = 0
+	let start = 0
+	for (const pulses of rowPulses) {
+		lines.push(line)
+		starts.push(start)
+		line += Math.ceil(pulses / columns.value)
+		start += pulses
+	}
+	const names = rowPulses.map((pulses, row) => getRowMeter(props.section, pulses, row))
+	const meters = names.map((name, row) => name !== (row ? names[row - 1] : props.section.beat.name) ? name : undefined)
+	return { lines, starts, meters, total: start }
+})
 const gridColumns = computed(() => {
-	const count = props.horizontalView ? Math.max(1, ...(solo.value ? [active.value] : props.section.instruments).map(t => t.noteLines.length)) * columns.value : columns.value
+	const count = props.horizontalView ? Math.max(1, layout.value.total) : columns.value
 	const width = props.horizontalView ? props.section.beat.beatsPerBar * 46 + 'px' : 'minmax(0,1fr)'
 	return (oneVoice.value ? '' : props.horizontalView ? '98px' : props.mobile ? 'min(20%, 86px)' : '100px') + ' repeat(' + count + ',' + width + ')'
 })
@@ -313,8 +335,10 @@ let sectionPlaybackRunId = 0
 let sectionDebugFrameCount = 0
 const cut = computed(() => getSectionCut(props.section))
 const beatMenuItems = computed(() => {
-	const { start, end, rows, pulses } = cut.value
-	const fits = (from: number, to: number) => from + to < rows * pulses
+	const { start, end, rowPulses, total } = cut.value
+	const first = rowPulses[0] ?? props.section.beat.numOfGroups
+	const last = rowPulses.at(-1) ?? props.section.beat.numOfGroups
+	const fits = (from: number, to: number) => from + to < total
 	const pulse = (label: string, checked: boolean, disabled: boolean, onSelect: () => void) =>
 		({ label, type: 'checkbox' as const, checked, disabled, onSelect })
 	return [
@@ -325,15 +349,32 @@ const beatMenuItems = computed(() => {
 		})),
 		[{
 			label: `Empieza en el pulso ${start + 1}`, icon: 'i-lucide-arrow-right-to-line',
-			children: Array.from({ length: pulses }, (_, p) =>
+			children: Array.from({ length: first }, (_, p) =>
 				pulse(`Pulso ${p + 1}`, p === start, !fits(p, end), () => setCut(p, end)))
 		}, {
-			label: `Termina en el pulso ${pulses - end}`, icon: 'i-lucide-arrow-left-to-line',
-			children: Array.from({ length: pulses }, (_, p) =>
-				pulse(`Pulso ${p + 1}`, pulses - 1 - p === end, !fits(start, pulses - 1 - p), () => setCut(start, pulses - 1 - p)))
+			label: `Termina en el pulso ${last - end}`, icon: 'i-lucide-arrow-left-to-line',
+			children: Array.from({ length: last }, (_, p) =>
+				pulse(`Pulso ${p + 1}`, last - 1 - p === end, !fits(start, last - 1 - p), () => setCut(start, last - 1 - p)))
 		}]
 	]
 })
+
+// A bar's pulses are its groups: resize that bar in every instrument so they stay aligned.
+function resizeRow(row: number, pulses: number) {
+	const { beatsPerBar } = props.section.beat
+	const instruments = props.section.instruments.map(instrument => {
+		const line = instrument.noteLines[row]
+		if (!line || line.length === pulses) return instrument
+		const noteLines = instrument.noteLines.slice()
+		noteLines[row] = line.length > pulses ? line.slice(0, pulses)
+			: [...line, ...generateNewLine(pulses - line.length, beatsPerBar)]
+		return pruneSticking({ ...instrument, noteLines })
+	})
+	const { rowBeatNames, ...section } = props.section
+	const names = rowBeatNames?.slice()
+	if (names?.[row]) names[row] = null
+	emit('update:section', names?.some(Boolean) ? { ...section, instruments, rowBeatNames: names } : { ...section, instruments })
+}
 
 function setCut(start: number, end: number) {
 	const { cut: _, ...section } = props.section
@@ -633,6 +674,7 @@ function confirmBeatChange() {
 	}
 
 	delete props.section.cut
+	delete props.section.rowBeatNames
 	emit('update:section', Object.assign(props.section, { beat: pendingBeat.value }))
 
 	for (const instrument of props.section.instruments) {
@@ -685,7 +727,7 @@ let createInstrument = (indexInstrument: number) => {
 				lines: 1,
 				vol: 1,
 				type: indexInstrument,
-				noteLines: [generateNewLine(props.section.beat.numOfGroups, props.section.beat.beatsPerBar)]
+				noteLines: [generateNewLine(cut.value.rowPulses[0] ?? props.section.beat.numOfGroups, props.section.beat.beatsPerBar)]
 
 			}
 		]

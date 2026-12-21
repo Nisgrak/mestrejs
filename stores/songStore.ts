@@ -396,6 +396,8 @@ export interface Section {
 	beat: Beat;
 	// Pulses left out at the start of the first bar and at the end of the last bar.
 	cut?: { start?: number, end?: number };
+	// Optional label per row (e.g. "2/4"); a row's pulses come from its groups in noteLines.
+	rowBeatNames?: (string | null)[];
 }
 
 export interface Beat {

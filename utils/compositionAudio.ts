@@ -3,7 +3,7 @@ import { createOfflineAudioContext, decodeAudioData } from '@/utils/browserAudio
 
 import { scoreRate as sampleRate, type Stroke } from './scoreMix'
 import { mixInWorker } from './scoreWorker'
-import { getPlayedDurationMs, getSectionWindow } from './sectionCut'
+import { getPlayedDurationMs, getPulseMs, getSectionCut, getSectionWindow } from './sectionCut'
 
 interface AudioSongStore {
 	flamVolume?: number
@@ -81,7 +81,7 @@ export function getTimeOfNote(bpm: number, beatsPerBar: number, groups?: number)
 export function getMaxNote(section: Section): number {
 	let maxNote = 0
 	for (const instrument of section.instruments) {
-		const lineNotes = instrument.noteLines.length * section.beat.beatsPerBar * section.beat.numOfGroups
+		const lineNotes = instrument.noteLines.flat().reduce((sum, group) => sum + group.length, 0)
 		if (lineNotes > maxNote) {
 			maxNote = lineNotes
 		}
@@ -90,7 +90,7 @@ export function getMaxNote(section: Section): number {
 }
 
 export function getSectionDurationMs(section: Section, bpm: number): number {
-	return getTimeOfNote(bpm, section.beat.beatsPerBar) * getMaxNote(section)
+	return getSectionCut(section).total * getPulseMs(bpm)
 }
 
 export function getCompositionAudioRenderStats(arrangement: ArrangementItem[], sectionLibrary: Section[], bpm: number): CompositionAudioRenderStats {
