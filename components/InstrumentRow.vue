@@ -115,7 +115,7 @@
 					:class="{ marked }" :style="{gridRow: gridRow(row,g), gridColumn: 1}"
 					:title="instrument.alias" @click="emit('activate')">{{ instrument.alias || songStore.instruments[instrument.type].name }}</button>
 				<div :data-group="row+'-'+g" class="score-group" :data-count="track === 0 ? g+1 : undefined"
-					:class="{ magnified: active && lens?.row === row && lens.g === g, marked, downbeat: !g, shaded: g%2 }"
+					:class="{ magnified: active && lens?.row === row && lens.g === g, marked, downbeat: !g, shaded: g%2, 'cut-pulse': cut && isCutPulse(cut, row, g) }"
 					:style="{ flexBasis: pulseWidths[row]?.[g], gridRow: gridRow(row,g), gridColumn: (oneVoice ? 1 : 2) + (horizontalView ? row * beat.numOfGroups + g : g % columns) }"
 					@pointerdown="startStroke" @pointermove="moveStroke"
 					@pointerup="endStroke" @pointercancel="endStroke" @lostpointercapture="endStroke"
@@ -247,12 +247,14 @@ import Note from './NoteBox.vue'
 import type { HoldHelp } from '../plugins/hold-help'
 import { useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
+import { isCutPulse, type getSectionCut } from '../utils/sectionCut'
 
 const songStore = useSongStore()
 
 const props = defineProps<{
 	instrument: Instrument
 	beat: Beat
+	cut?: ReturnType<typeof getSectionCut>
 	reading: boolean
 	horizontalView: boolean
 	active: boolean

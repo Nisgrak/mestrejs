@@ -3,7 +3,8 @@ import type { Section } from '@/stores/songStore'
 export const scoreRate = 44100
 // A new stroke on a track fades out the one still ringing, like a drumhead hit again.
 export const chokeFadeMs = 25
-export interface Stroke { channel?: string, voice?: string, time: number, url: string, volume: number }
+// `at` is the written beat of a flam's grace note, which sounds a little earlier.
+export interface Stroke { channel?: string, voice?: string, time: number, at?: number, url: string, volume: number }
 export interface ScoreSettings {
 	live?: boolean
 	bpm: number
@@ -35,7 +36,7 @@ export function compileStrokes(section: Section, settings: ScoreSettings) {
 							const hand = instrument.sticking?.[`${row}:${beat}:${index}:${sub}`]
 							if (hand === 'iD' || hand === 'dI') {
 								events.push({
-									time: time - Math.min(settings.delay, slotMs / 3),
+									time: time - Math.min(settings.delay, slotMs / 3), at: time,
 									...channel, url, volume: volume * settings.volume
 								})
 							}

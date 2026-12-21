@@ -40,7 +40,8 @@
 					<UButton
 						class="h-8 px-2 md:h-9"
 						variant="ghost"
-						:aria-label="`Compás ${section.beat.name}`"
+						:aria-label="`Compás ${section.beat.name}${cut.start || cut.end ? ', recortado' : ''}`"
+						:trailing-icon="cut.start || cut.end ? 'i-lucide-scissors' : undefined"
 					>
 						{{ section.beat.name }}
 					</UButton>
@@ -84,7 +85,7 @@
 							v-show="!solo || instrument === active"
 							v-model:mode="mode"
 							v-model:editing="editing"
-							:instrument="instrument" :beat="section.beat" :reading="reading"
+							:instrument="instrument" :beat="section.beat" :cut="cut" :reading="reading"
 							:toolbar="toolbar" :horizontal-view="horizontalView" :overview="overview"
 							:one-voice="oneVoice" :active="instrument === active" :marked="!oneVoice && instrument === active && (!reading || view !== 0)"
 							:show-hands="editing || showHands"
@@ -165,6 +166,7 @@ import { generateNewLine } from '../utils/lines'
 
 import { createId } from '@/utils/id';
 import { prepareScore } from '@/utils/compositionAudio';
+import { getPlayedDurationMs, getSectionCut, getSectionWindow } from '@/utils/sectionCut';
 import {
 	configurePlaybackAudioSession,
 	getAudioContextDiagnostics,
@@ -286,17 +288,36 @@ let sectionPlaybackDurationMs = 0
 let sectionPlaybackAnimationFrame = 0
 let sectionPlaybackRunId = 0
 let sectionDebugFrameCount = 0
-const beatMenuItems = computed(() =>
-	songStore.beats.map((beat) => ({
-		label: beat.name,
-		disabled: beat.name === props.section.beat.name,
-		onSelect: () => changeBeat(beat)
-	}))
-)
+const cut = computed(() => getSectionCut(props.section))
+const beatMenuItems = computed(() => {
+	const { start, end, rows, pulses } = cut.value
+	const fits = (from: number, to: number) => from + to < rows * pulses
+	const pulse = (label: string, checked: boolean, disabled: boolean, onSelect: () => void) =>
+		({ label, type: 'checkbox' as const, checked, disabled, onSelect })
+	return [
+		songStore.beats.map((beat) => ({
+			label: beat.name,
+			disabled: beat.name === props.section.beat.name,
+			onSelect: () => changeBeat(beat)
+		})),
+		[{
+			label: `Empieza en el pulso ${start + 1}`, icon: 'i-lucide-arrow-right-to-line',
+			children: Array.from({ length: pulses }, (_, p) =>
+				pulse(`Pulso ${p + 1}`, p === start, !fits(p, end), () => setCut(p, end)))
+		}, {
+			label: `Termina en el pulso ${pulses - end}`, icon: 'i-lucide-arrow-left-to-line',
+			children: Array.from({ length: pulses }, (_, p) =>
+				pulse(`Pulso ${p + 1}`, pulses - 1 - p === end, !fits(start, pulses - 1 - p), () => setCut(start, pulses - 1 - p)))
+		}]
+	]
+})
 
-let getPlayingLength = () => {
-	return getTimeOfNote() * getMaxNote();
+function setCut(start: number, end: number) {
+	const { cut: _, ...section } = props.section
+	emit('update:section', start || end ? { ...section, cut: { start, end } } : section)
 }
+
+let getPlayingLength = () => getPlayedDurationMs(props.section, songStore.bpm)
 let getTimeOfNote = (groups = props.section.beat.beatsPerBar) => {
 	return 60000 / songStore.bpm / groups;
 }
@@ -308,22 +329,6 @@ let changeBeat = async (newBeat: Beat) => {
 
 	pendingBeat.value = newBeat
 	showConfirmBeatModal.value = true
-}
-
-let getMaxNote = () => {
-	let maxNote = 0;
-
-	for (let indexInstrument = 0; indexInstrument < props.section.instruments.length; indexInstrument++) {
-		let instrument = props.section.instruments[indexInstrument];
-
-		let lineNotes = instrument.noteLines.length * props.section.beat.beatsPerBar * props.section.beat.numOfGroups
-
-		if (lineNotes > maxNote) {
-			maxNote = lineNotes;
-		}
-	}
-
-	return maxNote;
 }
 
 const playbackEventsByInstrument = computed<SectionPlaybackEvent[][]>(() => {
@@ -483,7 +488,7 @@ function runSectionPlaybackFrame(runId: number) {
 
 	const elapsedMs = sectionAudioContext ? Math.max(0, (sectionAudioContext.currentTime - sectionPlaybackStartedAtSec) * 1000) : 0
 
-	const playheadMs = elapsedMs % sectionPlaybackDurationMs
+	const playheadMs = elapsedMs % sectionPlaybackDurationMs + getSectionWindow(props.section, songStore.bpm).fromMs
 	if (sectionDebugFrameCount < 5) {
 		sectionDebugFrameCount++
 		emitAudioDebug('section', 'playback frame', {
@@ -521,7 +526,7 @@ async function startSectionPlaybackWithWebAudio(runId: number) {
 		if (runId === sectionPlaybackRunId) finishSectionPlayback()
 	}, levels.value)
 	sectionPlaybackStartedAtSec = sectionPlaybackSource.downbeat
-	syncPlaybackTime(0)
+	syncPlaybackTime(getSectionWindow(section, songStore.bpm).fromMs)
 	emitAudioDebug('section', 'web audio source started', { sectionId: props.section.id, startAt: sectionPlaybackStartedAtSec, ...getAudioContextDiagnostics(audioContext) })
 	sectionDebugFrameCount = 0
 	sectionPlaybackAnimationFrame = requestAnimationFrame(() => runSectionPlaybackFrame(runId))
@@ -604,6 +609,7 @@ function confirmBeatChange() {
 		return
 	}
 
+	delete props.section.cut
 	emit('update:section', Object.assign(props.section, { beat: pendingBeat.value }))
 
 	for (const instrument of props.section.instruments) {

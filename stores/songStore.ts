@@ -372,6 +372,8 @@ export interface Section {
 	name: string;
 	instruments: Instrument[];
 	beat: Beat;
+	// Pulses left out at the start of the first bar and at the end of the last bar.
+	cut?: { start?: number, end?: number };
 }
 
 export interface Beat {

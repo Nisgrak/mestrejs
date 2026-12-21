@@ -934,9 +934,9 @@ import {
 	prepareScore,
 	preloadScoreSamples,
 	CompositionAudioRenderLimitError,
-	getSectionDurationMs,
 	normalizeCompositionAudioRepeats
 } from '@/utils/compositionAudio';
+import { getSectionWindow } from '@/utils/sectionCut';
 import {
 	configurePlaybackAudioSession,
 	getAudioContextDiagnostics,
@@ -954,6 +954,8 @@ type PlaybackBlock = {
 	sectionId: string
 	startMs: number
 	endMs: number
+	// Where the block starts inside its section, after any cut pulses.
+	fromMs: number
 }
 
 definePageMeta({
@@ -1718,18 +1720,19 @@ function createPlaybackBlocks() {
 			continue
 		}
 
-		const sectionDurationMs = getSectionDurationMs(section, songStore.bpm)
 		const repeats = normalizeCompositionAudioRepeats(arrangementItem.repeats)
 
 		for (let repeatIndex = 0; repeatIndex < repeats; repeatIndex++) {
+			const { fromMs, toMs } = getSectionWindow(section, songStore.bpm, repeatIndex, repeats)
 			blocks.push({
 				key: `${arrangementItem.id}:${repeatIndex}`,
 				arrangementItemId: arrangementItem.id,
 				sectionId: arrangementItem.sectionId,
 				startMs: currentTimeMs,
-				endMs: currentTimeMs + sectionDurationMs
+				endMs: currentTimeMs + toMs - fromMs,
+				fromMs
 			})
-			currentTimeMs += sectionDurationMs
+			currentTimeMs += toMs - fromMs
 		}
 	}
 
@@ -1804,7 +1807,7 @@ function syncPlaybackVisuals(playheadMs: number) {
 	}
 
 	if (sectionView.value?.idSection() === activeBlock.sectionId) {
-		sectionView.value.syncPlaybackTime(playheadMs - activeBlock.startMs)
+		sectionView.value.syncPlaybackTime(playheadMs - activeBlock.startMs + activeBlock.fromMs)
 	}
 }
 

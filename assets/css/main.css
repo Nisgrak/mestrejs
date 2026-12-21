@@ -428,3 +428,10 @@ button,
 :is(button, [role=button], [role=menuitem], [role=tab], [role=switch], summary, label:has(> [role=switch])) {
 	user-select:none; -webkit-user-select:none; -webkit-touch-callout:none
 }
+
+/* Pulses left out of the section by its start or end cut: still editable, never played. */
+.section .score-group.cut-pulse {
+	background-color: #f6f5f3;
+	background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(120 113 108 / .14) 6px 7px);
+}
+.section .score-group.cut-pulse > * { opacity: .38 }

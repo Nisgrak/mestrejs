@@ -901,3 +901,41 @@ test('el audio interrumpido por iOS no bloquea la reproducción al volver', { ta
 	}), { timeout: 5000 }).toBe(true)
 	await button('Pausar reproducción').click()
 })
+
+async function cutStart(page: Page) {
+	await page.getByRole('button', { name: 'Compás 4/4', exact: true }).click()
+	await page.getByRole('menuitem', { name: 'Empieza en el pulso 1' }).click()
+	await page.getByRole('menuitemcheckbox', { name: 'Pulso 4' }).click()
+	await expect(page.getByRole('button', { name: 'Compás 4/4, recortado' })).toBeVisible()
+	await expect(page.locator('.score-group.cut-pulse')).toHaveCount(3)
+	await expect(page.locator('[data-group="0-3"]')).not.toHaveClass(/cut-pulse/)
+}
+
+test('recorta el principio de una sección desde el menú del compás', { tag: '@mobile' }, async ({ page }) => {
+	await openScore(page, [1])
+	await cutStart(page)
+})
+
+test('el recorte se respeta al exportar e imprimir', async ({ page }) => {
+	const button = await openScore(page, [1])
+	await cutStart(page)
+	await button('Más opciones').click()
+	const downloading = page.waitForEvent('download')
+	await page.getByText('Descargar MP3', { exact: true }).last().click()
+	const bytes = await readFile(await (await downloading).path())
+	const audio = await page.evaluate(async base64 => {
+		const data = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+		const buffer = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data.buffer)
+		const firstHit = buffer.getChannelData(0).findIndex(value => Math.abs(value) > .01)
+		return { duration: buffer.duration, onset: firstHit / buffer.sampleRate }
+	}, bytes.toString('base64'))
+	// Solo suena el cuarto pulso: dura un pulso y el primer golpe cae en su tercera semicorchea.
+	expect(Math.abs(audio.duration - 60 / 90)).toBeLessThan(.1)
+	expect(Math.abs(audio.onset - 2 * 60 / 90 / 4)).toBeLessThan(.1)
+
+	await page.evaluate(() => { window.print = () => {} })
+	await button('Más opciones').click()
+	await page.getByText('Imprimir PDF', { exact: true }).last().click()
+	await expect(page.locator('.print-group.print-cut')).toHaveCount(3)
+	await expect(page.locator('.print-group:not(.print-cut) .print-note')).toHaveCount(4)
+})

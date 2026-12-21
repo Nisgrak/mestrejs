@@ -3,6 +3,7 @@ import { createOfflineAudioContext, decodeAudioData } from '@/utils/browserAudio
 
 import { scoreRate as sampleRate, type Stroke } from './scoreMix'
 import { mixInWorker } from './scoreWorker'
+import { getPlayedDurationMs, getSectionWindow } from './sectionCut'
 
 interface AudioSongStore {
 	flamVolume?: number
@@ -104,7 +105,7 @@ export function getCompositionAudioRenderStats(arrangement: ArrangementItem[], s
 
 		const repeats = normalizeCompositionAudioRepeats(item.repeats)
 		renderedSections += repeats
-		totalDurationMs += getSectionDurationMs(section, bpm) * repeats
+		totalDurationMs += getPlayedDurationMs(section, bpm, repeats)
 	}
 
 	return {
@@ -215,11 +216,9 @@ export async function prepareScore(
 	const settingsKey = JSON.stringify(settings)
 	const keys: string[] = []
 	const compiled = new Map<string, Stroke[]>()
-	const durations = new Map<string, number>()
 	for (const id of selected) {
 		const section = byId.get(id)
 		if (!section) continue
-		durations.set(id, getSectionDurationMs(section, bpm))
 		const snapshot = JSON.stringify(section)
 		const key = settingsKey + snapshot
 		const cached = plans.get(section)
@@ -243,10 +242,15 @@ export async function prepareScore(
 	for (const item of timeline) {
 		const strokes = compiled.get(item.sectionId)
 		if (!strokes) continue
+		const section = byId.get(item.sectionId)!
 		const repeats = normalizeCompositionAudioRepeats(item.repeats)
 		for (let i = 0; i < repeats; i++) {
-			for (const stroke of strokes) events.push({ ...stroke, time: stroke.time + offset })
-			offset += durations.get(item.sectionId)!
+			const { fromMs, toMs } = getSectionWindow(section, bpm, i, repeats)
+			for (const { at, ...stroke } of strokes) {
+				const beat = at ?? stroke.time
+				if (beat >= fromMs && beat < toMs) events.push({ ...stroke, time: stroke.time - fromMs + offset })
+			}
+			offset += toMs - fromMs
 		}
 	}
 	events.sort((a, b) => a.time - b.time)

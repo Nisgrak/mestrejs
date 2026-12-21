@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Instrument, Section } from '@/stores/songStore'
 import { normalizeArrangementItemRepeats } from '@/utils/composition'
+import { getSectionCut, isCutPulse } from '@/utils/sectionCut'
 
 defineProps<{ printShareUrl?: string, printQrDataUrl?: string }>()
 
@@ -64,17 +65,22 @@ function splitInChunks<T>(items: T[], size: number): T[][] {
 	return chunks
 }
 
-function getPrintableInstrumentLines(instrument: Instrument, repeats = 1) {
-	const baseGroups = instrument.noteLines.flatMap((line, row) => line.map((group, beat) =>
-		group.map((note, index) => {
-			const hits = Array.isArray(note) ? note : [note]
-			return hits.map((hit, sub) => ({
-				symbol: getInstrumentSymbol(instrument.type, hit),
-				hand: hit ? instrument.sticking?.[`${row}:${beat}:${index}:${sub}`] : undefined
-			}))
-		})
-	))
-	const groups = Array.from({ length: normalizeArrangementItemRepeats(repeats) }, () => baseGroups).flat()
+// Cut pulses stay as empty cells so every printed line keeps its bars aligned.
+function getPrintableInstrumentLines(section: Section, instrument: Instrument, repeats = 1) {
+	const cut = getSectionCut(section)
+	const count = normalizeArrangementItemRepeats(repeats)
+	const groups = Array.from({ length: count }, (_, repeat) =>
+		instrument.noteLines.flatMap((line, row) => line.map((group, beat) => ({
+			cut: isCutPulse(cut, row, beat) && (row === 0 && beat < cut.start ? repeat === 0 : repeat === count - 1),
+			notes: group.map((note, index) => {
+				const hits = Array.isArray(note) ? note : [note]
+				return hits.map((hit, sub) => ({
+					symbol: getInstrumentSymbol(instrument.type, hit),
+					hand: hit ? instrument.sticking?.[`${row}:${beat}:${index}:${sub}`] : undefined
+				}))
+			})
+		})))
+	).flat()
 	return splitInChunks(groups, PRINT_BARS_PER_LINE)
 }
 
@@ -135,7 +141,7 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 			>
 				<h3>{{ instrument.alias }}</h3>
 				<div
-					v-for="(line, lineIndex) in getPrintableInstrumentLines(instrument, block.repeats)"
+					v-for="(line, lineIndex) in getPrintableInstrumentLines(block.section, instrument, block.repeats)"
 					:key="`${block.key}:${instrument.id}:line-${lineIndex}`"
 					class="print-line"
 					:style="{ gridTemplateColumns: `repeat(${line.length}, minmax(0, 1fr))` }"
@@ -144,11 +150,11 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 						v-for="(group, groupIndex) in line"
 						:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}`"
 						class="print-group"
-						:class="{ 'print-dense': isDenseGroup(group, !!instrument.sticking) }"
-						:style="{ gridTemplateColumns: `repeat(${group.length}, minmax(0, 1fr))` }"
+						:class="{ 'print-dense': isDenseGroup(group.notes, !!instrument.sticking), 'print-cut': group.cut }"
+						:style="{ gridTemplateColumns: `repeat(${group.notes.length}, minmax(0, 1fr))` }"
 					>
 						<span
-							v-for="(note, noteIndex) in group"
+							v-for="(note, noteIndex) in group.cut ? [] : group.notes"
 							:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}:note-${noteIndex}`"
 							class="print-note"
 							:class="{ 'print-fingered': instrument.sticking, 'print-manoteo': note.some(hit => hit.symbol.length > 1) }"
@@ -313,6 +319,12 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 
 .print-fingered .print-hit + .print-hit {
 	border-left: 1px dotted #999;
+}
+
+.print-group.print-cut {
+	border-style: dashed;
+	border-color: #bbb;
+	background: repeating-linear-gradient(135deg, #fff 0 5px, #eee 5px 6px);
 }
 
 .print-group:has(.print-fingered) {
