@@ -6,6 +6,8 @@
 	--mestre-orange-dark: #993e12;
 	--mestre-orange-light: #fff5ed;
 	--mestre-disabled: .45;
+	--mestre-hand-d: #1d4ed8;
+	--mestre-hand-i: #db2777;
 }
 
 body {
@@ -280,7 +282,22 @@ button,
 .is-mobile .score-options [role="combobox"] { min-height:42px; min-width:0; font-size:13px }
 .section.is-reading .score-line .note { border-right:0; border-bottom-color:#f5f5f5 }
 .section.is-reading .score-line .hit-content b { font-size:12px }
-.section.is-reading .score-line .hit-content b[data-side="D"] { color:var(--mestre-orange-dark) }
+/* Reading colours: the hand of each stroke, or the kind of stroke (set inline from the sound). */
+.section.is-reading .score-line .hit-content[data-tone="D"],
+.section.is-reading .score-line .hit-content[data-tone="D"] b,
+.color-legend [data-tone="D"] { color:var(--mestre-hand-d) }
+.section.is-reading .score-line .hit-content[data-tone="I"],
+.section.is-reading .score-line .hit-content[data-tone="I"] b,
+.color-legend [data-tone="I"] { color:var(--mestre-hand-i) }
+/* Hand letters keep their ink when strokes are coloured by kind. */
+.section.is-reading .score-line .hit-content:not([data-tone]) b { color:#334155 }
+/* The playing note stays the strongest mark, whatever the colours. */
+.section .score-line .note.sounding .hit-content,
+.section .score-line .note.sounding .hit-content b { color:#18181b !important }
+.color-legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin:2px 0 8px; padding:0 2px; font-size:13px; font-weight:600 }
+.color-legend li { display:inline-flex; align-items:center; gap:5px; min-height:24px }
+.color-legend b { font-size:14px }
+.color-legend span { color:#475569; font-weight:500 }
 @media (max-width:760px) and (orientation:landscape) {
 	.is-mobile.is-horizontal.is-reading { grid-template-columns:minmax(0,1fr) minmax(305px,1.1fr) }
 }

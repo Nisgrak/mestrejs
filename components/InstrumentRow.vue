@@ -122,7 +122,8 @@
 					@click.capture="intercept($event,row,g)">
 					<Note v-for="(note, i) in group" :key="i" :ref="notesRefs.set"
 						:note="note" :reading="reading || !active || overview || !!lens || divide || (paintMode && !editing && pencil === undefined)" :editing="editing && active"
-						:sticking="showHands ? instrument.sticking : undefined" :position="row+':'+g+':'+i+':'"
+						:sticking="showHands ? instrument.sticking : undefined"
+						:hand-colors="colorBy === 'hands' ? instrument.sticking : undefined" :hit-colors="colorBy === 'hits'" :position="row+':'+g+':'+i+':'"
 						:selected="manual ? undefined : activeHit" :painting="!!brush"
 						:pencil="active && paintMode && !editing ? pencil : undefined"
 						@select="paintHit" :index="g * (beat.name === '6/8' ? 2 : 1)"
@@ -255,6 +256,7 @@ const props = defineProps<{
 	instrument: Instrument
 	beat: Beat
 	cut?: ReturnType<typeof getSectionCut>
+	colorBy?: 'none' | 'hands' | 'hits'
 	reading: boolean
 	horizontalView: boolean
 	active: boolean

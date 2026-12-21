@@ -1,6 +1,7 @@
 import type { Sticking } from "@/utils/sticking"
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
+import { useLocalStorage } from '@vueuse/core'
 import { buildArrangementFromLibrary, buildLegacySongFromComposition } from '@/utils/composition'
 
 const DEFAULT_NOTE_SPACING = 10
@@ -22,11 +23,18 @@ function readGuestSpacing() {
 
 type DirectusUser = Record<string, any>
 
+const TEAL = '#0f766e'
+const VIOLET = '#7c3aed'
+const ROSE = '#e11d48'
+const AMBER = '#b45309'
+
 export interface PossibleInstrumentNote {
 	icon: string
 	contact?: 'heel' | 'fingers'
 	printSymbol: string
 	manoteo?: string
+	// Reading colour for strokes other than the instrument's main one, which stays in ink.
+	color?: string
 	src?: string[]
 	files?: unknown[]
 }
@@ -56,6 +64,8 @@ export const useSongStore = defineStore('song', () => {
 
 	const repeat = ref(true)
 	const showNote = ref(false)
+	// What reading colours: each hand, each kind of stroke, or nothing.
+	const colorBy = useLocalStorage<'none' | 'hands' | 'hits'>('mestrejs:colorBy', 'hands')
 	const horizontalView = ref(false)
 
 	const sections = ref<Section[]>([])
@@ -154,6 +164,7 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
+					color: TEAL,
 					src: ['/sounds/alfaia/lowerNote.mp3', '/sounds/alfaia/lowerNote.wav']
 				}
 			]
@@ -174,6 +185,7 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
+					color: TEAL,
 					src: ['/sounds/caixa/lowerNote.mp3', '/sounds/caixa/lowerNote.wav']
 				}
 			]
@@ -194,6 +206,7 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
+					color: TEAL,
 					src: ['/sounds/gonge/lowerNote.mp3', '/sounds/gonge/lowerNote.wav']
 				}
 			]
@@ -214,11 +227,13 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
+					color: TEAL,
 					src: ['/sounds/repique/lowerNote.mp3', '/sounds/repique/lowerNote.wav']
 				},
 				{
 					icon: 'i-lucide-circle',
 					printSymbol: 'O',
+					color: VIOLET,
 					src: ['/sounds/repique/mediumNote.mp3', '/sounds/repique/mediumNote.wav']
 				}
 			]
@@ -239,11 +254,13 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-circle',
 					printSymbol: 'O',
+					color: VIOLET,
 					src: ['/sounds/surdo/medio.mp3']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: '—',
+					color: TEAL,
 					src: ['/sounds/surdo/surdo_agudo.mp3']
 				}
 			]
@@ -264,11 +281,13 @@ export const useSongStore = defineStore('song', () => {
 				{
 					icon: 'i-lucide-cookie',
 					printSymbol: 'S',
+					color: ROSE,
 					src: ['/sounds/timba/slap.mp3']
 				},
 				{
 					icon: 'i-lucide-minus',
 					printSymbol: 'O',
+					color: TEAL,
 					src: ['/sounds/timba/open.mp3']
 				},
 				{
@@ -276,6 +295,7 @@ export const useSongStore = defineStore('song', () => {
 					contact: 'heel',
 					printSymbol: 'H▼',
 					manoteo: 'Talón de la mano',
+					color: AMBER,
 					src: ['/sounds/timba/heel.mp3']
 				},
 				{
@@ -283,6 +303,7 @@ export const useSongStore = defineStore('song', () => {
 					contact: 'fingers',
 					printSymbol: 'F▲',
 					manoteo: 'Puntas de los dedos',
+					color: VIOLET,
 					src: ['/sounds/timba/fingers.mp3']
 				}
 			]
@@ -347,6 +368,7 @@ export const useSongStore = defineStore('song', () => {
 		user,
 		name,
 		showNote,
+		colorBy,
 		horizontalView,
 		flamVolume,
 		flamDelay,

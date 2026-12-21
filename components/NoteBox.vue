@@ -34,6 +34,8 @@
 				}
 			]"
 			:data-hand="editing && hit ? sticking?.[position + sub]?.slice(-1) : undefined"
+			:data-tone="handColors && hit ? handColors[position + sub]?.slice(-1) : undefined"
+			:style="hitColors && possibleNotes[hit]?.color ? { color: possibleNotes[hit].color } : undefined"
 			:title="possibleNotes[hit]?.manoteo"
 			:aria-label="editing && hit ? (possibleNotes[hit]?.manoteo || 'Golpe') + ' · ' + (sticking?.[position + sub] || 'Sin asignar') : hitLabel(hit, sub)"
 			@click="Array.isArray(note) ? handleSubNoteClick(sub) : handleMainNoteClick()"
@@ -60,6 +62,9 @@ const props = defineProps({
 	editing: Boolean,
 	painting: Boolean,
 	sticking: Object as PropType<Record<string, Sticking>>,
+	// Reading colours: by the hand that plays each stroke, or by the kind of stroke.
+	handColors: Object as PropType<Record<string, Sticking>>,
+	hitColors: Boolean,
 	position: { type: String, required: true },
 	selected: String,
 	note: {
@@ -388,7 +393,7 @@ defineExpose({
 .hit-content.paintable { cursor: crosshair }
 .hit-content.paintable:hover { box-shadow: inset 0 0 0 2px #f97316 }
 .hit-content[data-hand="D"] { background: #dbeafe; color: #1e40af }
-.hit-content[data-hand="I"] { background: #ede9fe; color: #5b21b6 }
+.hit-content[data-hand="I"] { background: #fce7f3; color: #be185d }
 .hit-content:focus-visible { outline: 2px solid #111827; outline-offset: -3px }
 .hit-content.selected-hit { background: #fff7ed; color: #9a3412; box-shadow: inset 0 0 0 2px #f97316; border-radius: 4px }
 </style>

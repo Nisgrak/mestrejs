@@ -44,9 +44,9 @@ button:disabled { opacity:var(--mestre-disabled); cursor:default }
 button[aria-pressed=true] { color:#903807; background:#ffeddc; box-shadow:inset 0 0 0 1px var(--ui-primary) }
 .side { flex:1; max-width:160px; min-height:48px; font-size:20px; font-weight:700; gap:0 }
 .side[aria-pressed=true] { color:white; box-shadow:none }
-.left-hand { background:#ede9fe; color:#5b21b6 }
+.left-hand { background:#fce7f3; color:#be185d }
 .right-hand { background:#dbeafe; color:#1e40af }
-.left-hand[aria-pressed=true] { background:#6d28d9 }
+.left-hand[aria-pressed=true] { background:#be185d }
 .right-hand[aria-pressed=true] { background:#1d4ed8 }
 @media (max-width:360px) {
 	.sticking-editor { gap:3px }

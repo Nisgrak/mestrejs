@@ -75,6 +75,14 @@
 					</template>
 				</USelect>
 			</div>
+			<ul v-if="legend.length" class="color-legend" aria-label="Leyenda de colores">
+				<li v-for="item in legend" :key="item.key" :title="item.title" :data-tone="item.tone" :style="item.color ? { color: item.color } : undefined">
+					<b v-if="item.tone">{{ item.key }}</b>
+					<ManoteoIcon v-else-if="item.symbol?.contact" :contact="item.symbol.contact" class="size-5" />
+					<UIcon v-else-if="item.symbol?.icon" :name="item.symbol.icon" class="size-4" />
+					<span>{{ item.label }}<span v-if="item.title" class="sr-only">: {{ item.title }}</span></span>
+				</li>
+			</ul>
 			<div class="studio" :class="{ 'with-mixer': !mobile && mixerOpen }">
 				<div ref="toolbar" v-show="!reading" class="writing-dock"></div>
 				<div class="ensemble">
@@ -85,7 +93,7 @@
 							v-show="!solo || instrument === active"
 							v-model:mode="mode"
 							v-model:editing="editing"
-							:instrument="instrument" :beat="section.beat" :cut="cut" :reading="reading"
+							:instrument="instrument" :beat="section.beat" :cut="cut" :color-by="colorBy" :reading="reading"
 							:toolbar="toolbar" :horizontal-view="horizontalView" :overview="overview"
 							:one-voice="oneVoice" :active="instrument === active" :marked="!oneVoice && instrument === active && (!reading || view !== 0)"
 							:show-hands="editing || showHands"
@@ -158,7 +166,7 @@
 </template>
 
 <script lang="ts" setup>
-import { type Beat, type Section, type Instrument } from '../stores/songStore';
+import { type Beat, type Section, type Instrument, type PossibleInstrumentNote } from '../stores/songStore';
 import InstrumentRow from './InstrumentRow.vue';
 import { computed, nextTick, onBeforeUnmount, type PropType, ref, watch } from 'vue';
 import { useTemplateRefsList } from '@vueuse/core'
@@ -211,6 +219,21 @@ watch(oneVoice, single => {
 	}
 })
 const solo = computed(() => !oneVoice.value && reading.value && view.value === 2)
+// Stroke colours only make sense for one instrument; with several, each row would be its own rainbow.
+const colorBy = computed(() => !reading.value ? 'none'
+	: songStore.colorBy === 'hits' && !oneVoice.value && !solo.value ? 'hands' : songStore.colorBy)
+type LegendItem = { key: string, label: string, title?: string, tone?: 'D' | 'I', color?: string, symbol?: PossibleInstrumentNote }
+const legend = computed((): LegendItem[] => {
+	if (colorBy.value === 'hands') {
+		return props.section.instruments.some(track => (!solo.value || track === active.value) && track.sticking)
+			? [{ key: 'D', label: 'Derecha', tone: 'D' }, { key: 'I', label: 'Izquierda', tone: 'I' }] : []
+	}
+	if (colorBy.value !== 'hits' || !active.value) return []
+	const notes = songStore.instruments[active.value.type].possibleNotes
+	const used = new Set(active.value.noteLines.flat(3))
+	return notes.flatMap((note, index) => index && used.has(index)
+		? [{ key: String(index), label: note.printSymbol, title: note.manoteo, symbol: note, color: note.color }] : [])
+})
 const soloAudio = defineModel<string>('soloAudio', { default: '' })
 const excludedAudio = defineModel<string>('excludedAudio', { default: '' })
 watch(() => props.mobile, mobile => {

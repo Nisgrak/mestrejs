@@ -3,6 +3,15 @@ defineProps<{ mobile?: boolean, portraitEditor?: boolean }>()
 const showNav = defineModel<boolean>('showNav', { default: true })
 const showHands = defineModel<boolean>('showHands', { required: true })
 const song = useSongStore()
+const colorOptions = [
+	{ value: 'none', label: 'Nada' },
+	{ value: 'hands', label: 'Manos' },
+	{ value: 'hits', label: 'Golpes' }
+] as const
+const colorHelp = {
+	title: 'Colorear al leer',
+	text: 'Manos pinta la derecha en azul y la izquierda en rosa. Golpes da un color a cada tipo de golpe y deja en negro el más habitual; se ve al mostrar un solo instrumento.'
+}
 </script>
 
 <template>
@@ -15,6 +24,13 @@ const song = useSongStore()
 				<strong class="px-1 text-sm">Vista</strong>
 				<USwitch v-model="song.showNote" class="items-center min-h-11 px-1" label="Mostrar conteo" />
 				<USwitch v-model="showHands" class="items-center min-h-11 px-1" label="Mostrar digitación" />
+				<div v-help="colorHelp" class="color-by grid gap-1 px-1 pt-1">
+					<span id="color-by-label" class="text-sm">Colorear al leer</span>
+					<div class="score-layer" role="group" aria-labelledby="color-by-label">
+						<button v-for="option in colorOptions" :key="option.value" :aria-pressed="song.colorBy === option.value"
+							@click="song.colorBy = option.value">{{ option.label }}</button>
+					</div>
+				</div>
 				<USwitch v-if="portraitEditor" v-model="showNav" class="items-center min-h-11 px-1" label="Mostrar navegación" />
 				<USwitch v-if="!mobile" v-model="song.horizontalView" class="items-center min-h-11 px-1" label="Vista horizontal" />
 			</div>
@@ -25,4 +41,6 @@ const song = useSongStore()
 <style scoped>
 /* Nuxt UI mide el recorrido del pulgar contando ambos bordes de 2 px. */
 .view-menu :deep([role="switch"]) { border:2px solid transparent }
+.color-by .score-layer { display:flex }
+.color-by .score-layer button { flex:1; min-height:40px }
 </style>

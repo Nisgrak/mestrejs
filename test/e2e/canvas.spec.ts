@@ -939,3 +939,33 @@ test('el recorte se respeta al exportar e imprimir', async ({ page }) => {
 	await expect(page.locator('.print-group.print-cut')).toHaveCount(3)
 	await expect(page.locator('.print-group:not(.print-cut) .print-note')).toHaveCount(4)
 })
+
+test('al leer colorea las manos o los tipos de golpe con su leyenda', { tag: '@mobile' }, async ({ page }) => {
+	const button = await openScore(page, [1])
+	await button('Digitación').click()
+	await button('Asignar derecha').click()
+	await button('Golpes').click()
+	await button('Leer').click()
+	const right = page.locator('.hit-content[data-tone="D"]')
+	await expect(right).toHaveCount(1)
+	await expect(right).toHaveCSS('color', 'rgb(29, 78, 216)')
+	await expect(page.getByRole('list', { name: 'Leyenda de colores' })).toContainText('Derecha')
+
+	const colors = page.getByRole('group', { name: 'Colorear al leer' })
+	await button('Vista').click()
+	await colors.getByRole('button', { name: 'Golpes' }).click()
+	await page.keyboard.press('Escape')
+	await expect(page.locator('.hit-content[data-tone]')).toHaveCount(0)
+	// El golpe principal (X) queda en negro y el grave (—) toma su color.
+	const strokes = page.locator('[data-group="0-3"] .hit-content')
+	await expect(strokes.nth(2)).not.toHaveAttribute('style', /color/)
+	await expect(strokes.nth(3)).toHaveCSS('color', 'rgb(15, 118, 110)')
+	await expect(page.getByRole('list', { name: 'Leyenda de colores' }).getByRole('listitem')).toHaveCount(2)
+
+	await button('Vista').click()
+	await colors.getByRole('button', { name: 'Nada' }).click()
+	await page.keyboard.press('Escape')
+	await expect(page.getByRole('list', { name: 'Leyenda de colores' })).toHaveCount(0)
+	await expect(strokes.nth(3)).not.toHaveAttribute('style', /color/)
+	expect(await page.evaluate(() => localStorage.getItem('mestrejs:colorBy'))).toBe('none')
+})

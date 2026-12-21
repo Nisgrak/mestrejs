@@ -67,7 +67,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKey))
 .hand-pass { flex:1; justify-content:center; font-size:13px }
 button, :deep(.hand-actions) { display:inline-flex; align-items:center; justify-content:center; min-width:38px; min-height:42px; background:#f4f4f5; border-radius:6px; padding:0 7px; cursor:pointer }
 button:disabled { opacity:var(--mestre-disabled) }
-.side { background:#ede9fe; color:#5b21b6; font-size:20px; font-weight:700; min-width:70px }
+.side { background:#fce7f3; color:#be185d; font-size:20px; font-weight:700; min-width:70px }
 .side + .side { background:#dbeafe; color:#1e40af }
 .side:active { box-shadow:inset 0 0 0 2px #7c2d12 }
 @media(max-width:600px) {
