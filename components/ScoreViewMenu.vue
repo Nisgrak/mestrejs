@@ -10,7 +10,7 @@ const colorOptions = [
 ] as const
 const colorHelp = {
 	title: 'Colorear al leer',
-	text: 'Manos pinta la derecha en azul y la izquierda en rosa. Golpes da un color a cada tipo de golpe y deja en negro el más habitual; se ve al mostrar un solo instrumento.'
+	text: 'Manos pinta la derecha en azul y la izquierda en rosa. Golpes da un color a cada tipo de golpe, también en la paleta del pincel, y deja en negro el más habitual; al leer se ve al mostrar un solo instrumento.'
 }
 </script>
 

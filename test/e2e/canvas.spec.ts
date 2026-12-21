@@ -969,10 +969,14 @@ test('al leer colorea las manos o los tipos de golpe con su leyenda', { tag: '@m
 	await expect(strokes.nth(3)).not.toHaveAttribute('style', /color/)
 	expect(await page.evaluate(() => localStorage.getItem('mestrejs:colorBy'))).toBe('none')
 
-	// La paleta del pincel usa los mismos colores, para asociarlos al escribir.
+	// La paleta del pincel solo usa los colores de golpe cuando se colorea por golpes.
 	await button('Editar').click()
 	await button('Pincel').click()
 	const palette = page.getByRole('group', { name: 'Golpes' }).filter({ visible: true })
+	await expect(palette.getByRole('button', { name: '—' })).not.toHaveAttribute('style', /color/)
+	await button('Vista').click()
+	await colors.getByRole('button', { name: 'Golpes' }).click()
+	await page.keyboard.press('Escape')
 	await expect(palette.getByRole('button', { name: 'X' })).not.toHaveAttribute('style', /color/)
 	await expect(palette.getByRole('button', { name: '—' })).toHaveCSS('color', 'rgb(15, 118, 110)')
 })
