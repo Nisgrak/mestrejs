@@ -3,6 +3,7 @@ import type { Instrument, Section } from '@/stores/songStore'
 import { normalizeArrangementItemRepeats } from '@/utils/composition'
 import { getRowMeter, getRowPulses, getSectionCut, isCutPulse } from '@/utils/sectionCut'
 import { getRowRepeats } from '@/utils/rowRepeats'
+import { foldCopies } from '@/utils/linkedBars'
 
 defineProps<{ printShareUrl?: string, printQrDataUrl?: string }>()
 
@@ -80,7 +81,12 @@ function getPrintableInstrumentLines(section: Section, instrument: Instrument, r
 	const count = normalizeArrangementItemRepeats(repeats)
 	const names = cut.rowPulses.map((pulses, row) => getRowMeter(section, pulses, row))
 	// Repeated bars print once between repeat signs, as on paper.
-	const rowRepeats = getRowRepeats(section)
+	const sectionRepeats = getRowRepeats(section)
+	// So do the bars this instrument repeats in a row, unless they are cut or already inside a repeat.
+	const folds = songStore.printCopies ? [] : foldCopies(instrument, row =>
+		sectionRepeats.some(r => r.from <= row && row <= r.to) || instrument.noteLines[row].some((_, beat) => isCutPulse(cut, row, beat)) ? undefined : names[row] ?? '')
+	const rowRepeats = [...sectionRepeats, ...folds]
+	const folded = (row: number) => folds.some(({ from, to, times }) => row > to && row < from + (to - from + 1) * times)
 	const bars = Array.from({ length: count }, (_, repeat) =>
 		instrument.noteLines.map((line, row) => line.map((group, beat) => ({
 			cut: isCutPulse(cut, row, beat) && (row === 0 && beat < cut.start ? repeat === 0 : repeat === count - 1),
@@ -95,7 +101,7 @@ function getPrintableInstrumentLines(section: Section, instrument: Instrument, r
 					hand: hit ? instrument.sticking?.[`${row}:${beat}:${index}:${sub}`] : undefined
 				}))
 			})
-		})))
+		}))).filter((_, row) => !folded(row))
 	).flat()
 	return splitInLines(bars, PRINT_BARS_PER_LINE)
 }

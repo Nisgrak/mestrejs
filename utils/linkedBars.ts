@@ -1,5 +1,6 @@
 import type { Instrument, Note } from '@/stores/songStore'
 import { generateNewLine } from './lines'
+import type { RowRepeat } from '@/stores/songStore'
 
 // Bars of one instrument that copy another of its bars: { copy row: original row }.
 // Copies stay written out in noteLines, so audio, printing and cuts read them as plain bars;
@@ -15,6 +16,48 @@ export function getLinks(instrument: Pick<Instrument, 'links' | 'noteLines'>): M
 	// An original is never a copy itself.
 	for (const [copy, source] of links) if (links.has(source)) links.delete(copy)
 	return links
+}
+
+// Copies that can go unwritten, per voice: a bar keeps at least one voice, so when every voice
+// copies there, all of them stay. `shown` are the voices on screen.
+export function getHiddenCopies(instruments: Pick<Instrument, 'links' | 'noteLines'>[], shown = instruments): Set<number>[] {
+	const written = shown.map(instrument => ({ rows: instrument.noteLines.length, links: getLinks(instrument) }))
+	return instruments.map(instrument => shown.includes(instrument)
+		? new Set([...getLinks(instrument).keys()].filter(row => written.some(voice => row < voice.rows && !voice.links.has(row))))
+		: new Set())
+}
+
+// Copies in a row written as a repeat of their original, for one voice on its own: A A A → A ×3,
+// A B A B → A B ×2. `kind` names what a bar must share to be folded; undefined keeps it apart.
+export function foldCopies(instrument: Pick<Instrument, 'links' | 'noteLines'>, kind: (row: number) => string | undefined): RowRepeat[] {
+	const links = getLinks(instrument)
+	const rows = instrument.noteLines.length
+	const original = (row: number) => links.get(row) ?? row
+	const folds: RowRepeat[] = []
+	for (let from = 0; from < rows; from++) {
+		let best: RowRepeat | undefined
+		for (let size = 1; from + size * 2 <= rows; size++) {
+			let end = from
+			while (end < rows && kind(end) !== undefined && kind(end) === kind(from) && (end < from + size || original(end) === original(end - size))) end++
+			const times = Math.floor((end - from) / size)
+			if (times > 1 && (times - 1) * size > (best ? (best.times - 1) * (best.to - best.from + 1) : 0)) best = { from, to: from + size - 1, times }
+		}
+		if (!best) continue
+		folds.push(best)
+		from += (best.to - best.from + 1) * best.times - 1
+	}
+	return folds
+}
+
+// [1, 2, 3, 5] → "2–4, 6", as bar numbers.
+export function barRanges(rows: number[]): string {
+	const ranges: [number, number][] = []
+	for (const row of [...rows].sort((a, b) => a - b)) {
+		const last = ranges.at(-1)
+		if (last && row === last[1] + 1) last[1] = row
+		else ranges.push([row, row])
+	}
+	return ranges.map(([from, to]) => from === to ? from + 1 : `${from + 1}–${to + 1}`).join(', ')
 }
 
 function toRecord(links: Map<number, number>) {

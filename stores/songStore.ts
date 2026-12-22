@@ -1,5 +1,5 @@
 import type { Sticking } from "@/utils/sticking"
-import { defineStore } from 'pinia'
+import { defineStore, skipHydrate } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { buildArrangementFromLibrary, buildLegacySongFromComposition } from '@/utils/composition'
@@ -66,6 +66,9 @@ export const useSongStore = defineStore('song', () => {
 	const showNote = ref(false)
 	// What reading colours: each hand, each kind of stroke, or nothing.
 	const colorBy = useLocalStorage<'none' | 'hands' | 'hits'>('mestrejs:colorBy', 'hands')
+	// Off: bars where an instrument repeats one of its own are not written again (utils/linkedBars).
+	const showCopies = useLocalStorage('mestrejs:showCopies', false)
+	const printCopies = useLocalStorage('mestrejs:printCopies', false)
 	const horizontalView = ref(false)
 
 	const sections = ref<Section[]>([])
@@ -368,7 +371,10 @@ export const useSongStore = defineStore('song', () => {
 		user,
 		name,
 		showNote,
-		colorBy,
+		// Kept in this browser: the server's defaults must not overwrite them on load.
+		colorBy: skipHydrate(colorBy),
+		showCopies: skipHydrate(showCopies),
+		printCopies: skipHydrate(printCopies),
 		horizontalView,
 		flamVolume,
 		flamDelay,

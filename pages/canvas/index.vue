@@ -76,7 +76,7 @@
 									:aria-label="songStore.repeat ? 'Desactivar repetición' : 'Activar repetición'"
 								/>
 							</UTooltip>
-							<ScoreViewMenu v-if="!isMobileViewport" v-model:show-hands="showHands" />
+							<ScoreViewMenu v-if="!isMobileViewport" :color-note="colorNote" v-model:show-hands="showHands" />
 							<div v-if="!isMobileViewport && selectedSection?.instruments.length" class="score-modes" role="group" aria-label="Modo de partitura">
 								<button :aria-pressed="reading" @click="reading = true"><UIcon name="i-lucide-book-open" />Leer</button>
 								<button :aria-pressed="!reading" @click="reading = false"><UIcon name="i-lucide-pencil" />Editar</button>
@@ -224,7 +224,7 @@
 							<span class="text-xs text-slate-600">{{ songStore.bpm }} BPM</span>
 						</button>
 						<CanvasSyncStatus :status="draftSyncStatus" />
-						<ScoreViewMenu mobile v-model:show-hands="showHands" v-model:show-nav="showNav"
+						<ScoreViewMenu mobile :color-note="colorNote" v-model:show-hands="showHands" v-model:show-nav="showNav"
 							:portrait-editor="!isMobileLandscape && mobileActivePanel === 'editor'" />
 						<UTooltip :text="saveTooltip">
 							<UButton
@@ -1139,6 +1139,13 @@ const selectedSection = computed(() => {
 	}
 
 	return songStore.sectionLibrary[selectedSectionIndex.value] || null
+})
+
+// Says why the chosen reading colours are not on screen, instead of doing nothing.
+const colorNote = computed(() => {
+	if (songStore.colorBy === 'none' || !selectedSection.value) return undefined
+	if (songStore.colorBy === 'hands' && !selectedSection.value.instruments.some(({ sticking }) => sticking && Object.keys(sticking).length)) return 'Este corte no tiene manos escritas: añádelas en Digitación o elige Golpes.'
+	return reading.value ? undefined : 'Los colores se ven en Leer.'
 })
 
 const arrangementValues = computed({

@@ -1172,6 +1172,7 @@ test('la caixa repite un compás en todo el corte y al editar una copia cambian 
 		json: { id, version: 5, name: 'Ensayo', bpm: 90, song: [section], sectionLibrary: [section],
 			arrangement: [{ id: 'a', sectionId: 'g', repeats: 1 }], visibility: 'public', can_manage: false }
 	}))
+	await page.addInitScript(() => localStorage.setItem('mestrejs:showCopies', 'true'))
 	await page.goto('/canvas/' + id)
 	await expect(page.locator('.note')).toHaveCount(80)
 	const visible = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
@@ -1188,6 +1189,12 @@ test('la caixa repite un compás en todo el corte y al editar una copia cambian 
 	const third = (row: number) => caixaBar(row).nth(2).locator('.hit-content')
 	await visible('Cerrar').click()
 	await visible('Caixa').click()
+	// Seleccionada, la copia conserva el rayado en todos sus pulsos, también en los alternos.
+	for (const g of [0, 1, 2, 3]) {
+		const pulse = page.locator(`[data-group="3-${g}"]`).nth(1)
+		await expect(pulse).toHaveClass(/marked/)
+		await expect(pulse).toHaveCSS('background-image', /repeating-linear-gradient/)
+	}
 	await caixaBar(3).nth(2).click()
 	for (const row of [0, 1, 2, 3]) await expect(third(row)).not.toHaveAttribute('aria-label', /Silencio$/)
 	await visible('Deshacer').click()
@@ -1214,4 +1221,87 @@ test('la caixa repite un compás en todo el corte y al editar una copia cambian 
 	await page.locator('.repeat-field').getByRole('button', { name: 'Caixa' }).click()
 	await visible('Hacer independiente').click()
 	await expect(page.locator('.link-badge')).toHaveCount(0)
+})
+
+test('los compases repetidos de un instrumento se ocultan salvo que se pidan en Vista', { tag: '@mobile' }, async ({ page }) => {
+	const bar = (hit: number) => [[hit, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+	const section = { id: 'g', name: 'Groove', beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 4 }, instruments: [
+		{ id: 'c', type: 1, alias: 'Caixa', lines: 4, vol: 1, noteLines: [bar(2), bar(2), bar(2), bar(2)], links: { 1: 0, 2: 0, 3: 0 } },
+		{ id: 'r', type: 3, alias: 'Repique', lines: 4, vol: 1, noteLines: [bar(1), bar(2), bar(1), bar(1)], links: { 3: 0 } }
+	] }
+	await page.route('**/api/partitures/' + id, route => route.fulfill({
+		json: { id, version: 5, name: 'Ensayo', bpm: 90, song: [section], sectionLibrary: [section],
+			arrangement: [{ id: 'a', sectionId: 'g', repeats: 1 }], visibility: 'public', can_manage: false }
+	}))
+	await page.goto('/canvas/' + id)
+	const visible = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
+	const caixa = (row: number) => page.locator(`[data-group="${row}-0"]`).nth(0)
+	const repique = (row: number) => page.locator(`[data-group="${row}-0"]`).nth(1)
+	await expect(caixa(0)).toBeVisible()
+	for (const row of [1, 2]) {
+		await expect(caixa(row)).toBeHidden()
+		// El conteo pasa a la primera voz escrita del compás.
+		await expect(repique(row)).toHaveAttribute('data-count', '1')
+	}
+	// Un compás en el que todos repiten se sigue viendo entero.
+	await expect(caixa(3)).toBeVisible()
+	await expect(repique(3)).toBeVisible()
+	const mark = visible('Caixa: igual hasta el final')
+	await expect(mark).toBeVisible()
+	// La marca cabe junto al nombre, sin pisar las casillas, también en un móvil estrecho.
+	const size = page.viewportSize()!
+	for (const width of test.info().project.name === 'iphone' ? [320, size.width] : [size.width]) {
+		await page.setViewportSize({ ...size, width })
+		await expect.poll(async () => {
+			const [text, cells] = [await mark.boundingBox(), await caixa(0).boundingBox()]
+			return !!text && !!cells && text.x + text.width <= cells.x + 1
+		}).toBe(true)
+	}
+
+	// Mientras suena una copia oculta se ilumina su original.
+	await visible('Reproducir sección').click()
+	await expect(repique(1).locator('.sounding')).toHaveCount(1, { timeout: 10000 })
+	await expect(page.locator('.instrument').first().locator('.sounding').filter({ visible: true })).toHaveCount(1)
+	await visible('Parar sección').click()
+
+	// Colorear por golpes también funciona con varios instrumentos.
+	await visible('Vista').click()
+	const colors = page.getByRole('group', { name: 'Colorear al leer' })
+	await expect(page.getByText('Este corte no tiene manos escritas')).toBeVisible()
+	await colors.getByRole('button', { name: 'Golpes' }).click()
+	await expect(page.getByText('Los colores se ven en Leer.')).toBeVisible()
+	await page.keyboard.press('Escape')
+	await visible('Leer').click()
+	for (const voice of [caixa(0), repique(1)]) await expect(voice.locator('.hit-content').first()).toHaveCSS('color', 'rgb(15, 118, 110)')
+	await expect(page.getByRole('list', { name: 'Leyenda de colores' }).getByRole('listitem')).toHaveCount(2)
+	await expect(page.locator('.color-legend li').first().locator('span').first()).toHaveCSS('color', 'rgb(15, 118, 110)')
+
+	await visible('Vista').click()
+	await page.getByRole('switch', { name: 'Mostrar compases repetidos' }).click()
+	await page.keyboard.press('Escape')
+	for (const row of [1, 2, 3]) await expect(caixa(row)).toBeVisible()
+	await expect(mark).toHaveCount(0)
+
+	// Lo elegido en Vista se conserva al volver a abrir la página.
+	await page.reload()
+	await expect(caixa(1)).toBeVisible()
+	expect(await page.evaluate(() => [localStorage.getItem('mestrejs:showCopies'), localStorage.getItem('mestrejs:colorBy')])).toEqual(['true', 'hits'])
+
+	if (test.info().project.name === 'iphone') return
+	// El PDF tiene su propia opción: por defecto, la caixa sale una vez con sus signos de repetición.
+	await page.evaluate(() => { window.print = () => {} })
+	const print = async () => {
+		await visible('Más opciones').click()
+		await page.getByText('Imprimir PDF', { exact: true }).last().click()
+	}
+	const printed = page.locator('.print-instrument').first()
+	await print()
+	await expect(printed.locator('.print-line')).toHaveCount(1)
+	await expect(printed.locator('.print-repeat-close')).toHaveAttribute('data-times', '4')
+	await expect(page.locator('.print-instrument').nth(1).locator('.print-line')).toHaveCount(4)
+	await visible('Vista').click()
+	await page.getByRole('switch', { name: 'Repetidos también en el PDF' }).click()
+	await page.keyboard.press('Escape')
+	await expect(printed.locator('.print-line')).toHaveCount(4)
+	await expect(printed.locator('.print-repeat-close')).toHaveCount(0)
 })

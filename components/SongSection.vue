@@ -116,6 +116,7 @@
 							v-model:editing="editing"
 							:instrument="instrument" :beat="section.beat" :cut="cut" :layout="layout" :color-by="colorBy" :reading="reading"
 							:toolbar="toolbar" :horizontal-view="horizontalView" :overview="overview"
+							:hidden="hiddenCopies[index]" :leads="leads[index]"
 							:one-voice="oneVoice" :active="instrument === active" :marked="!oneVoice && instrument === active && (!reading || view !== 0)"
 							:show-hands="editing || showHands"
 							:columns="columns" :track="solo ? 0 : index" :tracks="solo ? 1 : section.instruments.length" :offset="gutter ? 1 : 0"
@@ -219,7 +220,7 @@ import { createId } from '@/utils/id';
 import { prepareScore } from '@/utils/compositionAudio';
 import { getPlayedDurationMs, getRowMeter, getSectionCut, getSectionWindow } from '@/utils/sectionCut';
 import { pruneSticking } from '@/utils/sticking';
-import { syncLinks } from '@/utils/linkedBars';
+import { getHiddenCopies, getLinks, syncLinks } from '@/utils/linkedBars';
 import { addBars, deleteRows, duplicateRows, findCompactRepeats, getPlayOrder, getRowRepeats } from '@/utils/rowRepeats';
 import {
 	configurePlaybackAudioSession,
@@ -265,20 +266,25 @@ watch(oneVoice, single => {
 	}
 })
 const solo = computed(() => !oneVoice.value && reading.value && view.value === 2)
-// Stroke colours only make sense for one instrument; with several, each row would be its own rainbow.
-const colorBy = computed(() => !reading.value ? 'none'
-	: songStore.colorBy === 'hits' && !oneVoice.value && !solo.value ? 'hands' : songStore.colorBy)
+const colorBy = computed(() => reading.value ? songStore.colorBy : 'none')
+const shownVoices = computed(() => solo.value ? [active.value] : props.section.instruments)
 type LegendItem = { key: string, label: string, title?: string, tone?: 'D' | 'I', color?: string, symbol?: PossibleInstrumentNote }
 const legend = computed((): LegendItem[] => {
 	if (colorBy.value === 'hands') {
 		return props.section.instruments.some(track => (!solo.value || track === active.value) && track.sticking)
 			? [{ key: 'D', label: 'Derecha', tone: 'D' }, { key: 'I', label: 'Izquierda', tone: 'I' }] : []
 	}
-	if (colorBy.value !== 'hits' || !active.value) return []
-	const notes = songStore.instruments[active.value.type].possibleNotes
-	const used = new Set(active.value.noteLines.flat(3))
-	return notes.flatMap((note, index) => index && used.has(index)
-		? [{ key: String(index), label: note.printSymbol, title: note.manoteo, symbol: note, color: note.color }] : [])
+	if (colorBy.value !== 'hits') return []
+	// Instruments share most strokes, so each one is listed once.
+	const items = new Map<string, LegendItem>()
+	for (const { type, noteLines } of shownVoices.value) {
+		const used = new Set(noteLines.flat(3))
+		songStore.instruments[type].possibleNotes.forEach((note, index) => {
+			const key = [note.printSymbol, note.icon, note.contact, note.color].join('|')
+			if (index && used.has(index) && !items.has(key)) items.set(key, { key, label: note.printSymbol, title: note.manoteo, symbol: note, color: note.color })
+		})
+	}
+	return [...items.values()]
 })
 const soloAudio = defineModel<string>('soloAudio', { default: '' })
 const excludedAudio = defineModel<string>('excludedAudio', { default: '' })
@@ -334,7 +340,7 @@ const gutter = computed(() => barNumbers.value && !props.horizontalView)
 const gridColumns = computed(() => {
 	const count = props.horizontalView ? Math.max(1, layout.value.total) : columns.value
 	const width = props.horizontalView ? props.section.beat.beatsPerBar * 46 + 'px' : 'minmax(0,1fr)'
-	return (gutter.value ? '32px ' : '') + (oneVoice.value ? '' : props.horizontalView ? '98px' : props.mobile ? 'min(20%, 86px)' : '100px') + ' repeat(' + count + ',' + width + ')'
+	return (gutter.value ? '32px ' : '') + (oneVoice.value ? '' : props.horizontalView ? '98px' : props.mobile ? 'clamp(76px, 20%, 86px)' : '116px') + ' repeat(' + count + ',' + width + ')'
 })
 
 const repeats = computed(() => getRowRepeats(props.section))
@@ -343,6 +349,36 @@ function repeatFrom(row: number) {
 	return index < 0 ? undefined : { ...repeats.value[index], index }
 }
 const tracks = computed(() => solo.value ? 1 : props.section.instruments.length)
+// Copies left unwritten. The horizontal view keeps them: hiding one there would only leave a hole.
+const hiddenCopies = computed(() => songStore.showCopies || props.horizontalView
+	? props.section.instruments.map(() => new Set<number>())
+	: getHiddenCopies(props.section.instruments, shownVoices.value))
+// The top voice written in each bar carries the beat count and the time signature.
+const leads = computed(() => {
+	const sets = props.section.instruments.map(() => new Set<number>())
+	for (let row = 0; row < cut.value.rows; row++) {
+		const first = props.section.instruments.findIndex((instrument, i) => shownVoices.value.includes(instrument) && !hiddenCopies.value[i].has(row))
+		sets[first]?.add(row)
+	}
+	return sets
+})
+// While an unwritten copy sounds, its original lights up: { copy's note: original's note }.
+const writtenNotes = computed(() => props.section.instruments.map((instrument, i) => {
+	const notes = new Map<number, number>()
+	if (!hiddenCopies.value[i].size) return notes
+	const links = getLinks(instrument)
+	const starts: number[] = []
+	let total = 0
+	for (const line of instrument.noteLines) {
+		starts.push(total)
+		total += line.flat().length
+	}
+	for (const row of hiddenCopies.value[i]) {
+		const source = links.get(row)!
+		instrument.noteLines[row].flat().forEach((_, n) => notes.set(starts[row] + n, starts[source] + n))
+	}
+	return notes
+}))
 function barStyle(row: number, pulses: number) {
 	if (props.horizontalView) return { gridRow: tracks.value + 1, gridColumn: `${(oneVoice.value ? 1 : 2) + layout.value.starts[row]} / span ${pulses}` }
 	const span = Math.ceil(pulses / columns.value) * tracks.value
@@ -687,19 +723,25 @@ function setInstrumentPlaybackEvent(instrumentIndex: number, event: SectionPlayb
 	return true
 }
 
+// The page follows the bar that sounds, never the original of an unwritten copy.
+function isWritten(instrumentIndex: number, event: SectionPlaybackEvent | null) {
+	return !!event && !writtenNotes.value[instrumentIndex]?.has(event.noteIndex)
+}
+
 function syncPlaybackTime(offsetMs: number) {
 	const eventsByInstrument = playbackEventsByInstrument.value
 	const activeIndex = props.section.instruments.indexOf(active.value)
-	const followActive = solo.value || ((props.horizontalView || (reading.value && view.value === 1)) && !!findPlaybackEvent(eventsByInstrument[activeIndex] || [], offsetMs))
+	const followActive = solo.value || ((props.horizontalView || (reading.value && view.value === 1)) && isWritten(activeIndex, findPlaybackEvent(eventsByInstrument[activeIndex] || [], offsetMs)))
 	let following = false
 
 	for (let indexInstrument = 0; indexInstrument < eventsByInstrument.length; indexInstrument++) {
 		const event = findPlaybackEvent(eventsByInstrument[indexInstrument], offsetMs)
-		const changed = setInstrumentPlaybackEvent(indexInstrument, event)
+		const written = event && { ...event, noteIndex: writtenNotes.value[indexInstrument]?.get(event.noteIndex) ?? event.noteIndex }
+		const changed = setInstrumentPlaybackEvent(indexInstrument, written)
 		const instrumentRow = instrumentsRefs.value[indexInstrument]
 
 		// Follow one track at a time, handing off when a shorter instrument ends.
-		if (!following && event && instrumentRow && (!followActive || props.section.instruments[indexInstrument] === active.value)) {
+		if (!following && event && isWritten(indexInstrument, event) && instrumentRow && (!followActive || props.section.instruments[indexInstrument] === active.value)) {
 			following = true
 			if (changed) instrumentRow.scrollToNote(event.noteIndex)
 			const { repeat, pass } = playOrder.value[event.step] ?? {}

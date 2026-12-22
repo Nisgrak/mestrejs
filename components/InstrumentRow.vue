@@ -2,7 +2,7 @@
 	<div class="instrument" :class="'beat-' + beat.name">
 		<Teleport v-if="toolbar && active && !reading" :to="toolbar">
 			<PulseLens v-if="lens && lensGroup" :group="lensGroup" :row="lens.row" :pulse="lens.g"
-				:first="!lens.row && !lens.g" :last="lens.row === instrument.noteLines.length - 1 && lens.g === instrument.noteLines[lens.row].length - 1"
+				:first="!lensIndex" :last="lensIndex === lensPulses.length - 1"
 				:sounds="sounds" :dividing="divide"
 				@move="moveLens" @close="lens = undefined" @edit="editLens" />
 			<div class="track-controls">
@@ -111,16 +111,16 @@
 
 		<template v-for="(line, row) in instrument.noteLines" :key="row">
 			<template v-for="(group, g) in line" :key="g">
-				<button v-if="!oneVoice && (horizontalView ? !row && !g : g % columns === 0)" class="voice-label"
-					:class="{ marked, 'has-link': !horizontalView && !g && links.has(row) }" :style="{gridRow: gridRow(row,g), gridColumn: 1 + (offset ?? 0)}"
+				<button v-if="!oneVoice && !hidden.has(row) && (horizontalView ? !row && !g : g % columns === 0)" class="voice-label"
+					:class="{ marked, leads: leads.has(row), 'has-link': !horizontalView && !g && (links.has(row) || unwritten.has(row)) }" :style="{gridRow: gridRow(row,g), gridColumn: 1 + (offset ?? 0)}"
 					:title="reading && marked && tracks > 1 ? `${instrument.alias}: pulsa para quitar la selección` : instrument.alias" @click="emit('activate')">{{ name }}</button>
 				<!-- Stacked rows keep the link mark beside the voice name, clear of the cells. -->
-				<LinkBadge v-if="!oneVoice && !horizontalView && !g && links.has(row)" class="in-label" :name="name" :row="row" :source="links.get(row)!" :reading="reading"
+				<LinkBadge v-if="!oneVoice && !horizontalView && !g && !hidden.has(row) && (links.has(row) || unwritten.has(row))" class="in-label" :name="name" :row="row" :source="links.get(row) ?? row" :copies="unwritten.get(row)" :rows="cut?.rows" :reading="reading"
 					:style="{ gridRow: gridRow(row, g), gridColumn: 1 + (offset ?? 0) }"
 					@go="goToBar" @unlink="unlink" />
-				<div :data-group="row+'-'+g" class="score-group" :data-count="track === 0 ? g+1 : undefined"
+				<div v-show="!hidden.has(row)" :data-group="row+'-'+g" class="score-group" :data-count="leads.has(row) ? g+1 : undefined"
 					:title="links.has(row) ? `${name}: igual que el compás ${links.get(row)! + 1}` : undefined"
-					:data-meter="track === 0 && !g ? layout?.meters[row] : undefined"
+					:data-meter="leads.has(row) && !g ? layout?.meters[row] : undefined"
 					:data-times="!offset && track === 0 && g === line.length - 1 ? layout?.repeats.find(r => r.to === row)?.times : undefined"
 					:class="{ magnified: active && lens?.row === row && lens.g === g, marked, downbeat: !g, shaded: g%2, 'cut-pulse': cut && isCutPulse(cut, row, g),
 						'linked': links.has(row),
@@ -273,6 +273,9 @@ const props = defineProps<{
 	active: boolean
 	marked: boolean
 	oneVoice: boolean
+	// Bars of this voice that are copies and are not written, and bars where it is the top voice.
+	hidden: Set<number>
+	leads: Set<number>
 	overview: boolean
 	showHands: boolean
 	toolbar?: HTMLElement
@@ -363,16 +366,23 @@ function toggleLens() {
 }
 const lensGroup = computed(() => lens.value && props.instrument.noteLines[lens.value.row]?.[lens.value.g])
 watch([() => props.columns, () => props.horizontalView, () => props.beat.name, () => props.instrument.noteLines.length], () => { lens.value = undefined })
+// Bars may have different pulses, so walk the written pulses in order instead of assuming a fixed bar.
+const lensPulses = computed(() => {
+	let note = 0
+	return props.instrument.noteLines.flatMap((line, row) => line.map((group, g) => {
+		const pulse = { row, g, note }
+		note += group.length
+		return pulse
+	})).filter(({ row }) => !props.hidden.has(row))
+})
+const lensIndex = computed(() => lensPulses.value.findIndex(({ row, g }) => row === lens.value?.row && g === lens.value?.g))
+watch(lensIndex, index => { if (index < 0) lens.value = undefined })
 function moveLens(step: number) {
 	if (!lens.value) return
-	// Bars may have different pulses, so walk the pulses in order instead of assuming a fixed bar.
-	const pulses = props.instrument.noteLines.flatMap((line, row) => line.map((_, g) => ({row, g})))
-	const index = pulses.findIndex(({row, g}) => row === lens.value!.row && g === lens.value!.g) + step
-	const next = pulses[index]
+	const next = lensPulses.value[lensIndex.value + step]
 	if (!next) return
-	lens.value = next
-	const notes = props.instrument.noteLines.flat().slice(0, index).reduce((sum, group) => sum + group.length, 0)
-	scrollToNote(notes)
+	lens.value = { row: next.row, g: next.g }
+	scrollToNote(next.note)
 }
 function editLens(i: number, sub: number) {
 	if (!lens.value || !lensGroup.value) return
@@ -505,6 +515,14 @@ function confirmDeleteInstrument() {
 }
 
 const links = computed(() => getLinks(props.instrument))
+// The copies each original stands for, when some are not written.
+const unwritten = computed(() => {
+	const copies = new Map<number, number[]>()
+	for (const [copy, source] of links.value) copies.set(source, [...copies.get(source) ?? [], copy])
+	// Once one goes unwritten, the mark names every copy.
+	for (const [source, rows] of copies) if (!rows.some(row => props.hidden.has(row))) copies.delete(source)
+	return copies
+})
 const name = computed(() => props.instrument.alias || songStore.instruments[props.instrument.type].name)
 function goToBar(row: number) {
 	const before = props.instrument.noteLines.slice(0, row).flat().reduce((sum, group) => sum + group.length, 0)
