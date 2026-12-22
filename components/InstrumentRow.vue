@@ -21,24 +21,24 @@
 						:icon="lens ? 'i-lucide-zoom-out' : 'i-lucide-zoom-in'"
 						@click="toggleLens" />
 				</UTooltip>
-				<UTooltip text="Añadir compás">
+				<UTooltip text="Añadir compás en todas las voces">
 					<UButton
 						class="h-8 px-1.5 md:h-9 md:px-2"
 						icon="i-lucide-plus"
 						variant="ghost"
-						v-help="{ title: 'Añadir compás', text: 'Añade un compás vacío al final de este instrumento.' }"
-						@click="addRow"
+						v-help="{ title: 'Añadir compás', text: 'Añade un compás al final en todas las voces. Las que repiten siguen con su ritmo.' }"
+						@click="emit('add-row')"
 						aria-label="Añadir compás"
 					/>
 				</UTooltip>
-				<UTooltip text="Quitar compás">
+				<UTooltip text="Quitar el último compás en todas las voces">
 					<UButton
 						class="h-8 px-1.5 md:h-9 md:px-2"
 						icon="i-lucide-minus"
 						variant="ghost"
-						:disabled="instrument.noteLines.length <= 1"
-						v-help="{ title: 'Quitar compás', text: 'Quita el último compás de este instrumento. Te pedirá confirmación si tiene golpes.' }"
-						@click="removeRow"
+						:disabled="(cut?.rows ?? 1) <= 1"
+						v-help="{ title: 'Quitar compás', text: 'Quita el último compás en todas las voces. Puedes deshacerlo.' }"
+						@click="emit('remove-row')"
 						aria-label="Quitar compás"
 					/>
 				</UTooltip>
@@ -76,7 +76,7 @@
 						<ScoreTool label="Dividir" help="Toca una casilla para dividirla en dos, tres o cuatro golpes, o volver a uno."
 							:pressed="divide" @activate="divide = true" />
 				</div>
-				<button v-help="{ title: 'Deshacer', text: 'Deshace el último cambio.' }" class="undo" aria-label="Deshacer" title="Deshacer" :disabled="!history.length" @click="undo"><UIcon name="i-lucide-undo-2" /></button>
+				<button v-help="{ title: 'Deshacer', text: 'Deshace el último cambio.' }" class="undo" aria-label="Deshacer" title="Deshacer" :disabled="!canUndo" @click="emit('undo')"><UIcon name="i-lucide-undo-2" /></button>
 				<template v-if="!editing">
 					<div v-if="paintMode && !divide" class="sound-keys" :class="{ timba: isTimba }" role="group" aria-label="Golpes">
 						<span>Golpes</span>
@@ -112,12 +112,21 @@
 		<template v-for="(line, row) in instrument.noteLines" :key="row">
 			<template v-for="(group, g) in line" :key="g">
 				<button v-if="!oneVoice && (horizontalView ? !row && !g : g % columns === 0)" class="voice-label"
-					:class="{ marked }" :style="{gridRow: gridRow(row,g), gridColumn: 1}"
-					:title="instrument.alias" @click="emit('activate')">{{ instrument.alias || songStore.instruments[instrument.type].name }}</button>
+					:class="{ marked, 'has-link': !horizontalView && !g && links.has(row) }" :style="{gridRow: gridRow(row,g), gridColumn: 1 + (offset ?? 0)}"
+					:title="reading && marked && tracks > 1 ? `${instrument.alias}: pulsa para quitar la selección` : instrument.alias" @click="emit('activate')">{{ name }}</button>
+				<!-- Stacked rows keep the link mark beside the voice name, clear of the cells. -->
+				<LinkBadge v-if="!oneVoice && !horizontalView && !g && links.has(row)" class="in-label" :name="name" :row="row" :source="links.get(row)!" :reading="reading"
+					:style="{ gridRow: gridRow(row, g), gridColumn: 1 + (offset ?? 0) }"
+					@go="goToBar" @unlink="unlink" />
 				<div :data-group="row+'-'+g" class="score-group" :data-count="track === 0 ? g+1 : undefined"
+					:title="links.has(row) ? `${name}: igual que el compás ${links.get(row)! + 1}` : undefined"
 					:data-meter="track === 0 && !g ? layout?.meters[row] : undefined"
-					:class="{ magnified: active && lens?.row === row && lens.g === g, marked, downbeat: !g, shaded: g%2, 'cut-pulse': cut && isCutPulse(cut, row, g) }"
-					:style="{ flexBasis: pulseWidths[row]?.[g], gridRow: gridRow(row,g), gridColumn: (oneVoice ? 1 : 2) + (horizontalView ? (layout?.starts[row] ?? row * beat.numOfGroups) + g : g % columns) }"
+					:data-times="!offset && track === 0 && g === line.length - 1 ? layout?.repeats.find(r => r.to === row)?.times : undefined"
+					:class="{ magnified: active && lens?.row === row && lens.g === g, marked, downbeat: !g, shaded: g%2, 'cut-pulse': cut && isCutPulse(cut, row, g),
+						'linked': links.has(row),
+						'repeat-open': !offset && !g && layout?.repeats.some(r => r.from === row),
+						'repeat-close': !offset && g === line.length - 1 && layout?.repeats.some(r => r.to === row) }"
+					:style="{ flexBasis: pulseWidths[row]?.[g], gridRow: gridRow(row,g), gridColumn: (oneVoice ? 1 : 2) + (offset ?? 0) + (horizontalView ? (layout?.starts[row] ?? row * beat.numOfGroups) + g : g % columns) }"
 					@pointerdown="startStroke" @pointermove="moveStroke"
 					@pointerup="endStroke" @pointercancel="endStroke" @lostpointercapture="endStroke"
 					@click.capture="intercept($event,row,g)">
@@ -129,6 +138,8 @@
 						:pencil="active && paintMode && !editing ? pencil : undefined"
 						@select="paintHit" :index="g * (beat.name === '6/8' ? 2 : 1)"
 						:instrument-index="instrument.type" @update:note="updateInstrument(row,g,i,$event)" />
+					<LinkBadge v-if="!g && links.has(row) && oneVoice" class="in-gap" :name="name" :row="row" :source="links.get(row)!" :reading="reading"
+						@go="goToBar" @unlink="unlink" />
 				</div>
 			</template>
 		</template>
@@ -139,25 +150,12 @@
 				</div>
 			</template>
 		</UModal>
-		<UModal v-model:open="confirmRemoval" title="¿Quitar el último compás?" description="Se perderán los golpes y la digitación de ese compás.">
-			<template #footer>
-				<UButton color="neutral" variant="outline" @click="() => { confirmRemoval = false }">Cancelar</UButton>
-				<UButton color="error" @click="removeRow">Quitar compás</UButton>
-			</template>
-		</UModal>
 		<UModal
 			v-model:open="showDialogNotes"
 			title="Cambio de compases"
 			description="Ajusta los pulsos de cada línea (2/4, 5/4…) y las notas de cada pulso."
 		>
 			<template #body>
-				<UAlert
-					color="error"
-					variant="soft"
-					title="Estos cambios son permanentes"
-					description="No se pueden deshacer"
-					class="mb-5"
-				/>
 				<div
 					v-for="(noteLine, index) in instrument.noteLines"
 					:key="index"
@@ -252,13 +250,13 @@
 </template>
 
 <script setup lang="ts">
-import { type Beat, type Instrument } from '../stores/songStore'
+import { type Beat, type Instrument, type RowRepeat } from '../stores/songStore'
 import { alternateHands, invertHands, hitKeys, pruneSticking, type Sticking, type StickingBrush } from '../utils/sticking'
 import Note from './NoteBox.vue'
 import type { HoldHelp } from '../plugins/hold-help'
 import { useTemplateRefsList } from '@vueuse/core'
-import { generateNewLine } from '../utils/lines'
 import { isCutPulse, type getSectionCut } from '../utils/sectionCut'
+import { getLinks, unlinkRows } from '../utils/linkedBars'
 
 const songStore = useSongStore()
 
@@ -266,7 +264,9 @@ const props = defineProps<{
 	instrument: Instrument
 	beat: Beat
 	cut?: ReturnType<typeof getSectionCut>
-	layout?: { lines: number[], starts: number[], meters: (string | undefined)[] }
+	layout?: { lines: number[], starts: number[], meters: (string | undefined)[], repeats: RowRepeat[] }
+	// Columns before this instrument's own (the bar numbers).
+	offset?: number
 	colorBy?: 'none' | 'hands' | 'hits'
 	reading: boolean
 	horizontalView: boolean
@@ -276,6 +276,7 @@ const props = defineProps<{
 	overview: boolean
 	showHands: boolean
 	toolbar?: HTMLElement
+	canUndo: boolean
 	columns: number
 	track: number
 	tracks: number
@@ -289,7 +290,6 @@ const paletteOrder = computed(() => [...sounds.value.keys()].slice(1).concat(0))
 const divide = ref(false)
 const splitting = ref(false)
 let target = [0, 0, 0]
-const history = shallowRef<Instrument[]>([])
 // En lectura individual podemos repartir el ancho sin desalinear otras voces.
 const pulseWidths = computed(() => {
 	if (!props.oneVoice || !props.reading || props.horizontalView) return []
@@ -389,6 +389,7 @@ function editLens(i: number, sub: number) {
 }
 
 function intercept(event: MouseEvent, row: number, g: number) {
+	if ((event.target as HTMLElement).closest('.link-badge')) return
 	if (paintReady.value && event.detail) {
 		event.stopPropagation()
 		return
@@ -421,7 +422,8 @@ function split(count: number) {
 }
 
 function record(instrument: Instrument) {
-	if (!stroke?.recorded) history.value = [...history.value.slice(-49), props.instrument]
+	// The section keeps the undo steps: a whole stroke is one.
+	if (!stroke?.recorded) emit('checkpoint')
 	if (stroke) {
 		stroke.recorded = true
 		stroke.draft = instrument
@@ -434,12 +436,6 @@ function fillHands() {
 	record({...props.instrument, sticking: {...alternateHands(props.instrument).sticking, ...props.instrument.sticking}})
 }
 
-function undo() {
-	const last = history.value.at(-1)
-	if (!last) return
-	history.value = history.value.slice(0,-1)
-	emit('update:instrument', {...props.instrument, noteLines:last.noteLines, sticking:last.sticking})
-}
 const editing = defineModel<boolean>('editing', { default: false })
 watch(editing, value => { if (value) lens.value = undefined })
 const manual = ref(false)
@@ -457,7 +453,8 @@ watch(editing, () => {
 	divide.value = false
 })
 const selected = ref('')
-const hits = computed(() => props.active && editing.value ? hitKeys(props.instrument) : [])
+// Hands are written on originals; copies follow them.
+const hits = computed(() => props.active && editing.value ? hitKeys(props.instrument).filter(key => !links.value.has(Number(key.split(':')[0]))) : [])
 const activeHit = computed(() => hits.value.includes(selected.value) ? selected.value : (!manual.value && hits.value.find(key => !props.instrument.sticking?.[key])) || hits.value[0] || '')
 
 const brush = ref<StickingBrush>()
@@ -482,6 +479,9 @@ function paintHit(key: string) {
 
 function changeHand(value?: Sticking, key = activeHit.value) {
 	const current = stroke?.draft ?? props.instrument
+	const [row, ...rest] = key.split(':')
+	const source = links.value.get(Number(row))
+	if (source !== undefined) key = [source, ...rest].join(':')
 	if (!key || current.sticking?.[key] === value) return
 	const instrument = { ...current, sticking: { ...current.sticking } }
 	if (value) instrument.sticking[key] = value
@@ -498,36 +498,30 @@ const showDialogNotes = ref(false)
 const showDeleteInstrumentModal = ref(false)
 const showVolumeModal = ref(false)
 const notesRefs = useTemplateRefsList<InstanceType<typeof Note>>()
-const emit = defineEmits(['update:instrument', 'remove', 'duplicate', 'activate', 'move', 'resize-row'])
-watch(() => [props.beat.name, props.instrument.noteLines.length], ([name, length], previous) => {
-	if (previous && (previous[0] !== name || previous[1] !== length)) history.value = []
-})
-
+const emit = defineEmits(['update:instrument', 'remove', 'duplicate', 'activate', 'move', 'resize-row', 'checkpoint', 'undo', 'add-row', 'remove-row'])
 function confirmDeleteInstrument() {
 	showDeleteInstrumentModal.value = false
 	emit('remove')
 }
 
-let addRow = () => {
-	// A new bar takes the section's usual pulses, even after a 2/4 or 5/4 bar.
-	emit('update:instrument', { ...props.instrument, noteLines: [...props.instrument.noteLines, generateNewLine(props.beat.numOfGroups, props.beat.beatsPerBar)] })
+const links = computed(() => getLinks(props.instrument))
+const name = computed(() => props.instrument.alias || songStore.instruments[props.instrument.type].name)
+function goToBar(row: number) {
+	const before = props.instrument.noteLines.slice(0, row).flat().reduce((sum, group) => sum + group.length, 0)
+	scrollToNote(before)
 }
 
-const confirmRemoval = ref(false)
-function removeRow() {
-	const last = props.instrument.noteLines.at(-1)
-	if (!last || props.instrument.noteLines.length <= 1) return
-	if (!confirmRemoval.value && last.flat().some(Boolean)) {
-		confirmRemoval.value = true
-		return
-	}
-	confirmRemoval.value = false
-	const temp = props.instrument.noteLines.slice(0, -1)
-	emit('update:instrument', pruneSticking({ ...props.instrument, noteLines: temp }))
+function unlink(rows?: number[]) {
+	emit('checkpoint')
+	emit('update:instrument', unlinkRows(props.instrument, rows))
 }
 
 function updateInstrument(r: number, g: number, i: number, note: number | number[]) {
 	const old = stroke?.draft ?? props.instrument
+	// Editing a copy edits its original; the section then rewrites every copy.
+	r = links.value.get(r) ?? r
+	// A longer copy has pulses its original lacks.
+	if (old.noteLines[r][g]?.[i] === undefined) return
 	if (JSON.stringify(old.noteLines[r][g][i]) === JSON.stringify(note)) return
 	const noteLines = old.noteLines.slice()
 	noteLines[r] = noteLines[r].slice()
@@ -552,7 +546,6 @@ function toggleMute() {
 function resizeRow(row: number, event: Event) {
 	const pulses = Number.parseInt((event.target as HTMLSelectElement).value, 10)
 	if (!(pulses >= 1)) return
-	history.value = []
 	emit('resize-row', row, pulses)
 }
 
@@ -563,15 +556,12 @@ function resizeGroup(index: number, indexGroup: number, event: Event) {
 		return
 	}
 
-	history.value = []
 	const group = props.instrument.noteLines[index][indexGroup]
-	if (value > group.length) {
-		group.push(...new Array(value - group.length).fill(0))
-	} else if (value < group.length) {
-		group.splice(value, group.length - value)
-	}
-
-	emit('update:instrument', pruneSticking(props.instrument))
+	const noteLines = props.instrument.noteLines.slice()
+	noteLines[index] = noteLines[index].slice()
+	noteLines[index][indexGroup] = Array.from({ length: value }, (_, i) => group[i] ?? 0)
+	emit('checkpoint')
+	emit('update:instrument', pruneSticking({ ...props.instrument, noteLines }))
 }
 
 

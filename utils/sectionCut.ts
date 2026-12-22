@@ -1,6 +1,7 @@
 import type { Section } from '@/stores/songStore'
+import { getPlayedRows } from './rowRepeats'
 
-type CutSection = Pick<Section, 'beat' | 'instruments' | 'cut'>
+type CutSection = Pick<Section, 'beat' | 'instruments' | 'cut' | 'rowRepeats'>
 
 function count(value: unknown, max: number) {
 	const number = Math.floor(Number(value))
@@ -31,7 +32,9 @@ export function getRowMeter(section: Pick<Section, 'beat' | 'rowBeatNames'>, pul
 export function getSectionCut(section: CutSection) {
 	const rowPulses = getRowPulses(section)
 	const rows = rowPulses.length
-	const total = rowPulses.reduce((sum, pulses) => sum + pulses, 0)
+	// Repeated bars count once per pass. The cut still falls on the first and last written bar,
+	// which are also the first and last to sound.
+	const total = getPlayedRows(section).reduce((sum, row) => sum + rowPulses[row], 0)
 	const first = rowPulses[0] ?? section.beat.numOfGroups
 	const last = rowPulses.at(-1) ?? section.beat.numOfGroups
 	const start = count(section.cut?.start, first - 1)

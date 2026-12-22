@@ -398,6 +398,14 @@ export interface Section {
 	cut?: { start?: number, end?: number };
 	// Optional label per row (e.g. "2/4"); a row's pulses come from its groups in noteLines.
 	rowBeatNames?: (string | null)[];
+	// Bars written once that sound several times (rows from–to, both included).
+	rowRepeats?: RowRepeat[];
+}
+
+export interface RowRepeat {
+	from: number;
+	to: number;
+	times: number;
 }
 
 export interface Beat {
@@ -427,6 +435,8 @@ export interface Instrument {
 	vol: number;
 	noteLines: Note[][][]
 	sticking?: Record<string, Sticking>
+	// Bars written as copies of an earlier bar of this instrument: { copy row: original row }.
+	links?: Record<string, number>
 }
 
 export type Note = number[] | number;

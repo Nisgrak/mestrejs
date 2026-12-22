@@ -4,6 +4,7 @@ import { createOfflineAudioContext, decodeAudioData } from '@/utils/browserAudio
 import { scoreRate as sampleRate, type Stroke } from './scoreMix'
 import { mixInWorker } from './scoreWorker'
 import { getPlayedDurationMs, getPulseMs, getSectionCut, getSectionWindow } from './sectionCut'
+import { unrollSection } from './rowRepeats'
 
 interface AudioSongStore {
 	flamVolume?: number
@@ -225,7 +226,7 @@ export async function prepareScore(
 		else {
 			keys.push(key)
 			// Snapshot reactive data before passing it to the worker.
-			changed.push(JSON.parse(snapshot))
+			changed.push(unrollSection(JSON.parse(snapshot)))
 		}
 	}
 	if (changed.length) {

@@ -395,7 +395,7 @@ for (const view of ['horizontal', 'vertical']) {
 	})
 }
 
-test('lectura protege los golpes y edición confirma la eliminación de filas', { tag: '@mobile' }, async ({ page }) => {
+test('lectura protege los golpes y edición permite recuperar el compás quitado', { tag: '@mobile' }, async ({ page }) => {
 	const button = await openScore(page, [2])
 	const first = page.locator('.note').first()
 	await button('Leer').click()
@@ -408,10 +408,11 @@ test('lectura protege los golpes y edición confirma la eliminación de filas', 
 	await first.click()
 	await expect(first.locator('.hit-content > *')).toHaveCount(1)
 	await button('Quitar compás').click()
-	await page.getByRole('dialog').getByText('Cancelar').click()
+	await expect(page.locator('.note')).toHaveCount(16)
+	await page.getByRole('region', { name: /Notifications/ }).getByRole('button', { name: 'Deshacer' }).click()
 	await expect(page.locator('.note')).toHaveCount(32)
+	await expect(first.locator('.hit-content > *')).toHaveCount(1)
 	await button('Quitar compás').click()
-	await page.getByRole('dialog').getByRole('button', { name: 'Quitar compás' }).click()
 	await expect(page.locator('.note')).toHaveCount(16)
 })
 
@@ -502,6 +503,39 @@ test('cambiar de instrumento no escribe ni arrastra el golpe anterior', { tag: '
 	const left = await label.evaluate(el => el.getBoundingClientRect().left)
 	await page.locator('.ensemble').evaluate(el => { el.scrollLeft = 300 })
 	await expect.poll(() => label.evaluate(el => el.getBoundingClientRect().left)).toBeCloseTo(left, 0)
+})
+
+test('al leer en escritorio la selección se quita con otro clic, fuera o con Escape', async ({ page }) => {
+	const button = await openScore(page, [1])
+	await button('Más acciones del instrumento').click()
+	await page.getByRole('menuitem', { name: 'Duplicar' }).click()
+	await button('Leer').click()
+	const marked = page.locator('.voice-label.marked')
+	const second = page.locator('.score-line .instrument').nth(1).locator('.voice-label').first()
+	await expect(marked).toHaveCount(0)
+	await second.click()
+	await expect(marked).toHaveCount(1)
+	await second.click()
+	await expect(marked).toHaveCount(0)
+	await second.click()
+	await expect(marked).toHaveCount(1)
+	await page.locator('.section').click({ position: { x: 3, y: 3 } })
+	await expect(marked).toHaveCount(0)
+	await second.click()
+	await expect(marked).toHaveCount(1)
+	await page.keyboard.press('Escape')
+	await expect(marked).toHaveCount(0)
+	const first = page.locator('.score-line .instrument').first().locator('.note').first()
+	await page.getByRole('combobox', { name: 'Qué mostrar' }).click()
+	await page.getByRole('option').nth(2).click()
+	await expect(first).toBeHidden()
+	await page.getByRole('combobox', { name: 'Qué mostrar' }).click()
+	await expect(page.getByRole('listbox')).toBeVisible()
+	await page.keyboard.press('Escape')
+	await expect(page.getByRole('listbox')).toHaveCount(0)
+	await expect(first).toBeHidden()
+	await page.keyboard.press('Escape')
+	await expect(first).toBeVisible()
 })
 
 test('la mezcla restaura el volumen y mantiene el solo separado de la lectura', async ({ page }) => {
@@ -1055,4 +1089,123 @@ test('una sección mezcla compases de 4/4, 2/4 y 5/4 sin partir las filas', { ta
 	await expect(lines.nth(2).locator('.print-group')).toHaveCount(5)
 	await expect(page.locator('.print-group[data-meter]')).toHaveCount(2)
 	await expect(lines.nth(1).locator('.print-group').first()).toHaveAttribute('data-meter', '2/4')
+})
+
+test('repite compases, ajusta las pasadas y los imprime con signos de repetición', { tag: '@mobile' }, async ({ page }) => {
+	const bar = (hit: number) => [[hit, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+	const section = { id: 'r', name: 'Repeticiones', beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 4 },
+		instruments: [{ id: 't', type: 0, alias: 'Alfaia', lines: 4, vol: 1, noteLines: [bar(1), bar(2), bar(2), bar(1)] }] }
+	await page.route('**/api/partitures/' + id, route => route.fulfill({
+		json: { id, version: 5, name: 'Ensayo', bpm: 90, song: [section], sectionLibrary: [section],
+			arrangement: [{ id: 'a', sectionId: 'r', repeats: 1 }], visibility: 'public', can_manage: false }
+	}))
+	await page.goto('/canvas/' + id)
+	await expect(page.locator('.note')).toHaveCount(64)
+	const visible = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
+
+	// Compactar junta los compases 2 y 3, que son iguales.
+	await page.getByRole('button', { name: /^Compás 4\/4/ }).filter({ visible: true }).first().click()
+	await page.getByRole('menuitem', { name: 'Compactar compases repetidos' }).click()
+	await expect(page.getByText('4 → 3 compases escritos')).toBeVisible()
+	await visible('Compactar').click()
+	await expect(page.locator('.note')).toHaveCount(48)
+	await expect(page.locator('.repeat-chip')).toHaveText('×2')
+
+	// Elegir los compases 2–3 y ampliar la repetición, luego subir las pasadas.
+	await visible('Compás 2').click()
+	await visible('Compás 3').click()
+	await visible('Repetir').click()
+	await visible('Una vez más').click()
+	await expect(page.locator('.repeat-apply')).toContainText('Los compases 2–3 sonarán 3 veces')
+	await visible('Aplicar').click()
+	await expect(page.locator('.repeat-chip')).toHaveText('×3')
+
+	// Borrar y deshacer cuentan para todo el corte.
+	await visible('Borrar').click()
+	await expect(page.locator('.note')).toHaveCount(16)
+	await visible('Deshacer').click()
+	await expect(page.locator('.note')).toHaveCount(48)
+	await expect(page.locator('.repeat-chip')).toHaveText('×3')
+
+	// El número de pasadas abre los mismos controles.
+	await page.locator('.repeat-chip').click()
+	await expect(page.locator('.repeat-field output')).toHaveText('×3')
+	await expect(page.locator('.bar-tools')).toBeInViewport({ ratio: 1 })
+	await visible('Cerrar').click()
+
+	// Los números de compás son una sola parada del tabulador; las flechas pasan de uno a otro.
+	await expect(page.locator('button.bar-number[tabindex="0"]')).toHaveCount(1)
+	await page.locator('button.bar-number').first().focus()
+	await page.keyboard.press('ArrowDown')
+	await expect(visible('Compás 2')).toBeFocused()
+
+	if (test.info().project.name === 'iphone') return
+	// En la vista horizontal cada número va debajo de su compás y también sirve para elegirlo.
+	await visible('Vista').click()
+	await page.getByRole('switch', { name: 'Vista horizontal' }).click()
+	await page.keyboard.press('Escape')
+	await expect(page.locator('.bar-foot')).toHaveCount(3)
+	await visible('Compás 3').click()
+	await expect(page.locator('.bar-tools strong')).toHaveText('Compás 3')
+	await visible('Cerrar').click()
+	await page.evaluate(() => { window.print = () => {} })
+	await visible('Más opciones').click()
+	await page.getByText('Imprimir PDF', { exact: true }).last().click()
+	await expect(page.locator('.print-repeat-open')).toHaveCount(1)
+	await expect(page.locator('.print-repeat-close')).toHaveAttribute('data-times', '3')
+	await expect(page.locator('.print-line')).toHaveCount(3)
+})
+
+test('la caixa repite un compás en todo el corte y al editar una copia cambian todas', { tag: '@mobile' }, async ({ page }) => {
+	const bar = (hit: number) => [[hit, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+	const section = { id: 'g', name: 'Groove', beat: { name: '4/4', beatsPerBar: 4, numOfGroups: 4 }, instruments: [
+		{ id: 't', type: 0, alias: 'Timba', lines: 4, vol: 1, noteLines: [bar(1), bar(2), bar(1), bar(2)] },
+		{ id: 'c', type: 0, alias: 'Caixa', lines: 1, vol: 1, noteLines: [bar(1)] }
+	] }
+	await page.route('**/api/partitures/' + id, route => route.fulfill({
+		json: { id, version: 5, name: 'Ensayo', bpm: 90, song: [section], sectionLibrary: [section],
+			arrangement: [{ id: 'a', sectionId: 'g', repeats: 1 }], visibility: 'public', can_manage: false }
+	}))
+	await page.goto('/canvas/' + id)
+	await expect(page.locator('.note')).toHaveCount(80)
+	const visible = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first()
+	await visible('Compás 1').click()
+	await visible('Repetir').click()
+	await page.locator('.repeat-field').getByRole('button', { name: 'Caixa' }).click()
+	await expect(page.locator('.repeat-apply')).toContainText('Caixa tocará lo mismo hasta el compás 4')
+	await visible('Aplicar').click()
+	await expect(page.locator('.note')).toHaveCount(128)
+	await expect(page.locator('.link-badge')).toHaveText(Array(3).fill('como el 1'))
+
+	// Cambiar un golpe en la copia del compás 4 cambia el original y las demás copias.
+	const caixaBar = (row: number) => page.locator(`[data-group="${row}-0"]`).nth(1).locator('.note')
+	const third = (row: number) => caixaBar(row).nth(2).locator('.hit-content')
+	await visible('Cerrar').click()
+	await visible('Caixa').click()
+	await caixaBar(3).nth(2).click()
+	for (const row of [0, 1, 2, 3]) await expect(third(row)).not.toHaveAttribute('aria-label', /Silencio$/)
+	await visible('Deshacer').click()
+	for (const row of [0, 3]) await expect(third(row)).toHaveAttribute('aria-label', /Silencio$/)
+
+	// Un compás nuevo entra en las dos voces y la caixa sigue con su ritmo.
+	await visible('Añadir compás').click()
+	await expect(page.locator('.note')).toHaveCount(160)
+	await expect(page.locator('.link-badge')).toHaveCount(4)
+
+	await page.locator('.link-badge').first().click()
+	await visible('Hacer independiente').click()
+	await expect(page.locator('.link-badge')).toHaveCount(3)
+	await page.keyboard.press('Escape')
+
+	// Tocar un tercer número empieza otra selección.
+	await visible('Compás 1').click()
+	await visible('Compás 3').click()
+	await expect(page.locator('.bar-tools strong')).toHaveText('Compases 1–3')
+	await visible('Compás 2').click()
+	await expect(page.locator('.bar-tools strong')).toHaveText('Compás 2')
+	await visible('Compás 1').click()
+	await visible('Repetir').click()
+	await page.locator('.repeat-field').getByRole('button', { name: 'Caixa' }).click()
+	await visible('Hacer independiente').click()
+	await expect(page.locator('.link-badge')).toHaveCount(0)
 })

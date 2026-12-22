@@ -84,9 +84,30 @@
 				</li>
 			</ul>
 			<div class="studio" :class="{ 'with-mixer': !mobile && mixerOpen }">
-				<div ref="toolbar" v-show="!reading" class="writing-dock"></div>
+				<BarTools v-if="picked && !reading" v-model:open="repeating" :section="section" :from="picked.from" :to="picked.to"
+					:row-pulses="cut.rowPulses" :can-undo="!!history.length"
+					@change="change" @resize="resizeRows(range(picked.from, picked.to), $event)"
+					@duplicate="duplicatePicked" @remove="removeBars(picked.from, picked.to)" @undo="undo" @close="() => { picked = undefined }" />
+				<div ref="toolbar" v-show="!reading && !picked" class="writing-dock"></div>
 				<div class="ensemble">
 					<div class="score-line" :class="{ single: solo }" :style="{ gridTemplateColumns: gridColumns, columnGap: mobile && !horizontalView ? undefined : songStore.noteSpacing + 'px' }">
+						<template v-if="barNumbers">
+							<div v-for="(pulses, row) in cut.rowPulses" :key="'bar-' + row" class="bar-gutter"
+								:class="barClass(row)" :style="barStyle(row, pulses)" @keydown="moveBarFocus">
+								<template v-for="range in [repeatFrom(row)]" :key="'rep-' + row">
+									<button v-if="range && !reading" type="button" class="repeat-chip" title="Cambiar repetición"
+										:aria-label="`Compases ${range.from + 1}–${range.to + 1}: suenan ${range.times} veces`"
+										@click="openRepeat(range.from, range.to)">
+										×{{ range.times }}<span v-if="currentPass?.index === range.index"> · {{ currentPass.pass }}/{{ range.times }}</span>
+									</button>
+									<span v-else-if="range" class="repeat-chip">×{{ range.times }}<span v-if="currentPass?.index === range.index"> · {{ currentPass.pass }}/{{ range.times }}</span></span>
+								</template>
+								<span v-if="reading" class="bar-number">{{ row + 1 }}</span>
+								<button v-else type="button" class="bar-number" :data-row="row" :tabindex="row === Math.min(barFocus, cut.rows - 1) ? 0 : -1"
+									:aria-pressed="isPicked(row)" :aria-label="`Compás ${row + 1}`"
+									title="Elegir compás" @click="pickBar(row)" @focus="barFocus = row">{{ row + 1 }}</button>
+							</div>
+						</template>
 						<InstrumentRow
 							v-for="(instrument, index) in section.instruments"
 							:key="instrument.id" :ref="instrumentsRefs.set"
@@ -97,12 +118,14 @@
 							:toolbar="toolbar" :horizontal-view="horizontalView" :overview="overview"
 							:one-voice="oneVoice" :active="instrument === active" :marked="!oneVoice && instrument === active && (!reading || view !== 0)"
 							:show-hands="editing || showHands"
-							:columns="columns" :track="solo ? 0 : index" :tracks="solo ? 1 : section.instruments.length"
+							:columns="columns" :track="solo ? 0 : index" :tracks="solo ? 1 : section.instruments.length" :offset="gutter ? 1 : 0"
 							@activate="activate(instrument.id)"
 							@update:instrument="update(index,$event)"
 							@duplicate="duplicateInstrument(index)"
 							@move="moveInstrument(index, $event)"
-							@remove="emit('update:section', {...section, instruments: section.instruments.filter((_,i)=>i!==index)})"
+							@remove="change({...section, instruments: section.instruments.filter((_,i)=>i!==index)}, 'Instrumento borrado')"
+							:can-undo="!!history.length" @undo="undo" @checkpoint="onEdit"
+							@add-row="change(addBars(section))" @remove-row="removeBars(cut.rows - 1, cut.rows - 1)"
 							@resize-row="resizeRow"
 						/>
 					</div>
@@ -130,6 +153,25 @@
 							@click="confirmBeatChange"
 						>Cambiar</UButton>
 					</div>
+				</div>
+			</template>
+		</UModal>
+
+		<UModal v-model:open="showCompact" title="Compactar compases repetidos"
+			description="Los compases idénticos seguidos, con sus golpes y manos en todos los instrumentos, se escriben una vez con su repetición.">
+			<template #body>
+				<template v-if="compact">
+					<p class="mb-3 text-lg font-bold">{{ compact.before }} → {{ compact.after }} compases escritos</p>
+					<ul class="mb-4 grid gap-1">
+						<li v-for="range in compact.repeats" :key="range.from">
+							{{ range.from === range.to ? `Compás ${range.from + 1}` : `Compases ${range.from + 1}–${range.to + 1}` }} <strong>×{{ range.times }}</strong>
+						</li>
+					</ul>
+					<p class="mb-4 text-sm text-slate-600">Suena exactamente igual. Los números son los que tendrán los compases después de compactar.</p>
+				</template>
+				<div class="flex justify-end gap-2">
+					<UButton color="neutral" variant="ghost" @click="() => { showCompact = false }">Cancelar</UButton>
+					<UButton @click="applyCompact">Compactar</UButton>
 				</div>
 			</template>
 		</UModal>
@@ -169,14 +211,16 @@
 <script lang="ts" setup>
 import { type Beat, type Section, type Instrument, type PossibleInstrumentNote } from '../stores/songStore';
 import InstrumentRow from './InstrumentRow.vue';
-import { computed, nextTick, onBeforeUnmount, type PropType, ref, watch } from 'vue';
-import { useTemplateRefsList } from '@vueuse/core'
+import { computed, nextTick, onBeforeUnmount, type PropType, ref, shallowRef, watch } from 'vue';
+import { useEventListener, useTemplateRefsList } from '@vueuse/core'
 import { generateNewLine } from '../utils/lines'
 
 import { createId } from '@/utils/id';
 import { prepareScore } from '@/utils/compositionAudio';
 import { getPlayedDurationMs, getRowMeter, getSectionCut, getSectionWindow } from '@/utils/sectionCut';
 import { pruneSticking } from '@/utils/sticking';
+import { syncLinks } from '@/utils/linkedBars';
+import { addBars, deleteRows, duplicateRows, findCompactRepeats, getPlayOrder, getRowRepeats } from '@/utils/rowRepeats';
 import {
 	configurePlaybackAudioSession,
 	getAudioContextDiagnostics,
@@ -280,13 +324,125 @@ const layout = computed(() => {
 	}
 	const names = rowPulses.map((pulses, row) => getRowMeter(props.section, pulses, row))
 	const meters = names.map((name, row) => name !== (row ? names[row - 1] : props.section.beat.name) ? name : undefined)
-	return { lines, starts, meters, total: start }
+	return { lines, starts, meters, total: start, repeats: repeats.value }
 })
+// Bar numbers pick bars and hold the repeat brackets. Stacked views keep them in a narrow column on the left
+// (the gutter); the horizontal view puts each one under its bar. Single-voice reading on a phone is a wrapping
+// flex line with no room for either, so repeats are marked on the bar lines there, as in the horizontal view.
+const barNumbers = computed(() => props.horizontalView || !(oneVoice.value && props.mobile && reading.value))
+const gutter = computed(() => barNumbers.value && !props.horizontalView)
 const gridColumns = computed(() => {
 	const count = props.horizontalView ? Math.max(1, layout.value.total) : columns.value
 	const width = props.horizontalView ? props.section.beat.beatsPerBar * 46 + 'px' : 'minmax(0,1fr)'
-	return (oneVoice.value ? '' : props.horizontalView ? '98px' : props.mobile ? 'min(20%, 86px)' : '100px') + ' repeat(' + count + ',' + width + ')'
+	return (gutter.value ? '32px ' : '') + (oneVoice.value ? '' : props.horizontalView ? '98px' : props.mobile ? 'min(20%, 86px)' : '100px') + ' repeat(' + count + ',' + width + ')'
 })
+
+const repeats = computed(() => getRowRepeats(props.section))
+function repeatFrom(row: number) {
+	const index = repeats.value.findIndex(range => range.from === row)
+	return index < 0 ? undefined : { ...repeats.value[index], index }
+}
+const tracks = computed(() => solo.value ? 1 : props.section.instruments.length)
+function barStyle(row: number, pulses: number) {
+	if (props.horizontalView) return { gridRow: tracks.value + 1, gridColumn: `${(oneVoice.value ? 1 : 2) + layout.value.starts[row]} / span ${pulses}` }
+	const span = Math.ceil(pulses / columns.value) * tracks.value
+	return { gridColumn: 1, gridRow: `${layout.value.lines[row] * tracks.value + 1} / span ${span}` }
+}
+function barClass(row: number) {
+	const range = repeats.value.find(r => r.from <= row && row <= r.to)
+	return { 'bar-foot': props.horizontalView, repeat: !!range, 'repeat-first': range?.from === row, 'repeat-last': range?.to === row, picked: isPicked(row) }
+}
+// The bar numbers are one stop for Tab; the arrow keys move between them.
+const barFocus = ref(0)
+const barKeys: Record<string, number> = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }
+function moveBarFocus(event: KeyboardEvent) {
+	const line = (event.target as HTMLElement).closest('.bar-number') && (event.currentTarget as HTMLElement).closest('.score-line')
+	const last = cut.value.rows - 1
+	const target = event.key === 'Home' ? 0 : event.key === 'End' ? last : event.key in barKeys ? barFocus.value + barKeys[event.key] : undefined
+	if (!line || target === undefined) return
+	event.preventDefault()
+	barFocus.value = Math.max(0, Math.min(last, target))
+	nextTick(() => line.querySelector<HTMLElement>(`.bar-number[data-row="${barFocus.value}"]`)?.focus())
+}
+
+// Bars picked by their number, to repeat, duplicate or change their pulses together.
+const picked = ref<{ from: number, to: number }>()
+function isPicked(row: number) {
+	return !!picked.value && picked.value.from <= row && row <= picked.value.to
+}
+function pickBar(row: number) {
+	const current = picked.value
+	repeating.value = false
+	if (current && current.from === current.to && current.from !== row) picked.value = { from: Math.min(current.from, row), to: Math.max(current.to, row) }
+	// Once a stretch is picked, another number starts again from there.
+	else picked.value = current && current.from === current.to ? undefined : { from: row, to: row }
+}
+const repeating = ref(false)
+function openRepeat(from: number, to: number) {
+	picked.value = { from, to }
+	repeating.value = true
+}
+function range(from: number, to: number) {
+	return Array.from({ length: to - from + 1 }, (_, i) => from + i)
+}
+function duplicatePicked() {
+	if (!picked.value) return
+	const { from, to } = picked.value
+	change(duplicateRows(props.section, from, to))
+	picked.value = { from: to + 1, to: to + 1 + to - from }
+}
+function removeBars(from: number, to: number) {
+	const hasHits = props.section.instruments.some(({ noteLines }) => noteLines.slice(from, to + 1).flat(3).some(Boolean))
+	picked.value = undefined
+	change(deleteRows(props.section, from, to), hasHits ? (from === to ? `Compás ${from + 1} borrado` : `Compases ${from + 1}–${to + 1} borrados`) : undefined)
+}
+
+// One undo for the whole section: hits, hands, bars, repeats, meter and instruments.
+const history = shallowRef<Section[]>([])
+function checkpoint() {
+	const { section } = props
+	history.value = [...history.value.slice(-49), { ...section, instruments: section.instruments.map(instrument => ({ ...instrument })) }]
+}
+// Every change to the section other than writing hits goes through here. `lost` says what was
+// written over or deleted, so the user can bring it back on the spot.
+function change(section: Section, lost?: string) {
+	checkpoint()
+	const step = history.value.at(-1)
+	emit('update:section', section)
+	if (lost) toast.add({ title: lost, actions: [{ label: 'Deshacer', color: 'neutral', variant: 'outline', onClick: () => { if (history.value.at(-1) === step) undo() } }] })
+}
+function undo() {
+	const last = history.value.at(-1)
+	if (!last) return
+	history.value = history.value.slice(0, -1)
+	// Names and volumes are not undo steps, so they stay as they are now.
+	const now = new Map(props.section.instruments.map(instrument => [instrument.id, instrument]))
+	emit('update:section', { ...last, name: props.section.name, instruments: last.instruments.map(instrument => {
+		const { alias, vol } = now.get(instrument.id) ?? instrument
+		return { ...instrument, alias, vol }
+	}) })
+}
+// Writing hits puts the bars down and brings the writing tools back.
+function onEdit() {
+	checkpoint()
+	picked.value = undefined
+}
+
+const showCompact = ref(false)
+const compact = shallowRef<ReturnType<typeof findCompactRepeats>>()
+function openCompact() {
+	const result = findCompactRepeats(props.section)
+	if (!result.repeats.length) {
+		toast.add({ title: 'No hay compases repetidos seguidos', description: 'Todos los compases ya están escritos una sola vez.' })
+		return
+	}
+	compact.value = result
+	showCompact.value = true
+}
+function applyCompact() {
+	if (compact.value) change(compact.value.section)
+	showCompact.value = false
+}
 const voiceOptions = computed(() => [
 	{ value: 'all', label: 'Ver todos' },
 	...props.section.instruments.map(item => ({ value: item.id, label: 'Ver solo ' + item.alias }))
@@ -309,9 +465,22 @@ function activate(id: string) {
 	if (reading.value && view.value === 1 && active.value?.id === id) { view.value = 0; return }
 	pick(id)
 }
+// Reading on a computer: Escape or a click on an empty spot goes back to every voice unmarked.
+useEventListener('keydown', event => {
+	if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || props.mobile || !reading.value) return
+	// While it sounds, Escape only stops the playback; with a menu open, it only closes the menu (hence the capture).
+	if (playing.value || songStore.playing || document.querySelector(':is([role="dialog"], [role="menu"], [role="listbox"]):not([data-state="closed"])')) return
+	view.value = 0
+}, { capture: true })
+useEventListener('click', event => {
+	if (props.mobile || !reading.value || view.value !== 1) return
+	if ((event.target as HTMLElement).closest('.score-group, .section-mixer, button, a, input, label, select, [role="dialog"], [role="menu"], [role="listbox"], [role="slider"]')) return
+	view.value = 0
+})
 function update(index: number, instrument: Instrument) {
 	const instruments = props.section.instruments.slice()
-	instruments[index] = instrument
+	// Copies follow their original whatever changed it: a hit, a hand, undo or a resized pulse.
+	instruments[index] = syncLinks(instrument)
 	emit('update:section', {...props.section, instruments})
 }
 watch(() => props.section.beat.name, () => {zoom.value = props.section.beat.numOfGroups === 2 ? 1 : 2})
@@ -324,6 +493,8 @@ type SectionPlaybackEvent = {
 	endMs: number
 	noteIndex: number
 	subNote?: number
+	// Position in the order bars sound, to tell which pass of a repeat is playing.
+	step: number
 }
 const activePlaybackKeys = new Map<number, string>()
 let sectionAudioContext: AudioContext | null = null
@@ -334,6 +505,8 @@ let sectionPlaybackAnimationFrame = 0
 let sectionPlaybackRunId = 0
 let sectionDebugFrameCount = 0
 const cut = computed(() => getSectionCut(props.section))
+watch([() => props.section.id, reading], () => { picked.value = undefined })
+watch(() => cut.value.rows, rows => { if (picked.value && picked.value.to >= rows) picked.value = undefined })
 const beatMenuItems = computed(() => {
 	const { start, end, rowPulses, total } = cut.value
 	const first = rowPulses[0] ?? props.section.beat.numOfGroups
@@ -355,30 +528,32 @@ const beatMenuItems = computed(() => {
 			label: `Termina en el pulso ${last - end}`, icon: 'i-lucide-arrow-left-to-line',
 			children: Array.from({ length: last }, (_, p) =>
 				pulse(`Pulso ${p + 1}`, last - 1 - p === end, !fits(start, last - 1 - p), () => setCut(start, last - 1 - p)))
-		}]
+		}],
+		[{ label: 'Compactar compases repetidos', icon: 'i-lucide-fold-vertical', onSelect: openCompact }]
 	]
 })
 
-// A bar's pulses are its groups: resize that bar in every instrument so they stay aligned.
+// A bar's pulses are its groups: resize those bars in every instrument so they stay aligned.
 function resizeRow(row: number, pulses: number) {
+	resizeRows([row], pulses)
+}
+function resizeRows(rows: number[], pulses: number) {
 	const { beatsPerBar } = props.section.beat
 	const instruments = props.section.instruments.map(instrument => {
-		const line = instrument.noteLines[row]
-		if (!line || line.length === pulses) return instrument
-		const noteLines = instrument.noteLines.slice()
-		noteLines[row] = line.length > pulses ? line.slice(0, pulses)
-			: [...line, ...generateNewLine(pulses - line.length, beatsPerBar)]
-		return pruneSticking({ ...instrument, noteLines })
+		if (rows.every(row => !instrument.noteLines[row] || instrument.noteLines[row].length === pulses)) return instrument
+		const noteLines = instrument.noteLines.map((line, row) => !rows.includes(row) || line.length === pulses ? line
+			: line.length > pulses ? line.slice(0, pulses) : [...line, ...generateNewLine(pulses - line.length, beatsPerBar)])
+		return syncLinks(pruneSticking({ ...instrument, noteLines }))
 	})
 	const { rowBeatNames, ...section } = props.section
 	const names = rowBeatNames?.slice()
-	if (names?.[row]) names[row] = null
-	emit('update:section', names?.some(Boolean) ? { ...section, instruments, rowBeatNames: names } : { ...section, instruments })
+	for (const row of rows) if (names?.[row]) names[row] = null
+	change(names?.some(Boolean) ? { ...section, instruments, rowBeatNames: names } : { ...section, instruments })
 }
 
 function setCut(start: number, end: number) {
 	const { cut: _, ...section } = props.section
-	emit('update:section', start || end ? { ...section, cut: { start, end } } : section)
+	change(start || end ? { ...section, cut: { start, end } } : section)
 }
 
 let getPlayingLength = () => getPlayedDurationMs(props.section, songStore.bpm)
@@ -395,13 +570,28 @@ let changeBeat = async (newBeat: Beat) => {
 	showConfirmBeatModal.value = true
 }
 
+const playOrder = computed(() => getPlayOrder(props.section))
+const currentPass = ref<{ index: number, pass: number }>()
+
 const playbackEventsByInstrument = computed<SectionPlaybackEvent[][]>(() => {
 	return props.section.instruments.map((instrument) => {
 		const events: SectionPlaybackEvent[] = []
+		// Highlighted notes are the written ones: each pass of a repeat lights the same cells again.
+		const firstNote: number[] = []
+		let count = 0
+		for (const line of instrument.noteLines) {
+			firstNote.push(count)
+			count += line.reduce((sum, group) => sum + group.length, 0)
+		}
 		let accTime = 0
-		let noteInInstrument = 0
 
-		for (const noteLine of instrument.noteLines) {
+		playOrder.value.forEach(({ row }, step) => {
+			const noteLine = instrument.noteLines[row]
+			if (!noteLine) {
+				accTime += cut.value.rowPulses[row] * getTimeOfNote(1)
+				return
+			}
+			let noteInInstrument = firstNote[row]
 			for (const group of noteLine) {
 				const timeOfGroup = getTimeOfNote(group.length)
 
@@ -414,7 +604,8 @@ const playbackEventsByInstrument = computed<SectionPlaybackEvent[][]>(() => {
 								startMs: accTime,
 								endMs: accTime + noteLong,
 								noteIndex: noteInInstrument,
-								subNote: indexSubNote
+								subNote: indexSubNote,
+								step
 							})
 							accTime += noteLong
 						}
@@ -422,7 +613,8 @@ const playbackEventsByInstrument = computed<SectionPlaybackEvent[][]>(() => {
 						events.push({
 							startMs: accTime,
 							endMs: accTime + timeOfGroup,
-							noteIndex: noteInInstrument
+							noteIndex: noteInInstrument,
+							step
 						})
 						accTime += timeOfGroup
 					}
@@ -430,7 +622,7 @@ const playbackEventsByInstrument = computed<SectionPlaybackEvent[][]>(() => {
 					noteInInstrument++
 				}
 			}
-		}
+		})
 
 		return events
 	})
@@ -510,6 +702,9 @@ function syncPlaybackTime(offsetMs: number) {
 		if (!following && event && instrumentRow && (!followActive || props.section.instruments[indexInstrument] === active.value)) {
 			following = true
 			if (changed) instrumentRow.scrollToNote(event.noteIndex)
+			const { repeat, pass } = playOrder.value[event.step] ?? {}
+			if (repeat === undefined) currentPass.value = undefined
+			else if (currentPass.value?.index !== repeat || currentPass.value.pass !== pass) currentPass.value = { index: repeat, pass: pass! }
 		}
 	}
 }
@@ -520,6 +715,7 @@ function clearPlaybackHighlights() {
 	}
 
 	activePlaybackKeys.clear()
+	currentPass.value = undefined
 }
 
 
@@ -673,14 +869,11 @@ function confirmBeatChange() {
 		return
 	}
 
-	delete props.section.cut
-	delete props.section.rowBeatNames
-	emit('update:section', Object.assign(props.section, { beat: pendingBeat.value }))
-
-	for (const instrument of props.section.instruments) {
-		delete instrument.sticking
-		instrument.noteLines = [generateNewLine(pendingBeat.value.numOfGroups, pendingBeat.value.beatsPerBar)]
-	}
+	const beat = pendingBeat.value
+	const { cut: _, rowBeatNames: _names, rowRepeats: _repeats, ...section } = props.section
+	picked.value = undefined
+	change({ ...section, beat, instruments: section.instruments.map(({ sticking: _hands, links: _links, ...instrument }) =>
+		({ ...instrument, noteLines: [generateNewLine(beat.numOfGroups, beat.beatsPerBar)] })) })
 
 	showConfirmBeatModal.value = false
 	pendingBeat.value = null
@@ -691,7 +884,7 @@ function moveInstrument(index: number, direction: number) {
 	const [item] = instruments.splice(index, 1)
 	instruments.splice(index + direction, 0, item)
 	pick(item.id)
-	emit('update:section', { ...props.section, instruments })
+	change({ ...props.section, instruments })
 }
 
 function duplicateInstrument(indexInstrument: number) {
@@ -706,20 +899,22 @@ function duplicateInstrument(indexInstrument: number) {
 		noteLines: JSON.parse(JSON.stringify(instrument.noteLines))
 	}
 
-	emit('update:section', Object.assign(props.section, {
+	change({
+		...props.section,
 		instruments: [
 			...props.section.instruments.slice(0, indexInstrument + 1),
 			duplicate,
 			...props.section.instruments.slice(indexInstrument + 1)
 		]
-	}))
+	})
 }
 
 let createInstrument = (indexInstrument: number) => {
 	const id = createId()
 	pick(id)
 
-	emit('update:section', Object.assign(props.section, {
+	change({
+		...props.section,
 		instruments: [
 			...props.section.instruments, {
 				alias: songStore.instruments[indexInstrument].name,
@@ -727,12 +922,11 @@ let createInstrument = (indexInstrument: number) => {
 				lines: 1,
 				vol: 1,
 				type: indexInstrument,
-				noteLines: [generateNewLine(cut.value.rowPulses[0] ?? props.section.beat.numOfGroups, props.section.beat.beatsPerBar)]
-
+				// As many bars as the other voices, so they all end together.
+				noteLines: (cut.value.rows ? cut.value.rowPulses : [props.section.beat.numOfGroups]).map(pulses => generateNewLine(pulses, props.section.beat.beatsPerBar))
 			}
 		]
 	})
-	)
 }
 
 
