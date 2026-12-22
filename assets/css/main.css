@@ -441,6 +441,8 @@ button,
 .section .section-mixer button[aria-pressed=true] {
 	background:#ffeddc; color:var(--mestre-orange-dark); border-color:var(--ui-primary); box-shadow:inset 0 0 0 1px var(--ui-primary)
 }
+/* The help covers the buttons above it, also while it fades out: clicks go through it and its wrapper. */
+.score-help, [data-reka-popper-content-wrapper]:has(> .score-help) { pointer-events:none !important }
 .zoom-unavailable { opacity:var(--mestre-disabled) }
 
 /* Mantener pulsado un botón no selecciona su texto ni abre el menú del sistema */
