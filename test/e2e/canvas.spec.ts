@@ -1288,20 +1288,17 @@ test('los compases repetidos de un instrumento se ocultan salvo que se pidan en 
 	expect(await page.evaluate(() => [localStorage.getItem('mestrejs:showCopies'), localStorage.getItem('mestrejs:colorBy')])).toEqual(['true', 'hits'])
 
 	if (test.info().project.name === 'iphone') return
-	// El PDF tiene su propia opción: por defecto, la caixa sale una vez con sus signos de repetición.
+	// El PDF sale como se ve: con los repetidos a la vista los imprime todos; sin ellos, una vez con sus signos.
 	await page.evaluate(() => { window.print = () => {} })
-	const print = async () => {
-		await visible('Más opciones').click()
-		await page.getByText('Imprimir PDF', { exact: true }).last().click()
-	}
+	await visible('Más opciones').click()
+	await page.getByText('Imprimir PDF', { exact: true }).last().click()
 	const printed = page.locator('.print-instrument').first()
-	await print()
+	await expect(printed.locator('.print-line')).toHaveCount(4)
+	await expect(printed.locator('.print-repeat-close')).toHaveCount(0)
+	await visible('Vista').click()
+	await page.getByRole('switch', { name: 'Mostrar compases repetidos' }).click()
+	await page.keyboard.press('Escape')
 	await expect(printed.locator('.print-line')).toHaveCount(1)
 	await expect(printed.locator('.print-repeat-close')).toHaveAttribute('data-times', '4')
 	await expect(page.locator('.print-instrument').nth(1).locator('.print-line')).toHaveCount(4)
-	await visible('Vista').click()
-	await page.getByRole('switch', { name: 'Repetidos también en el PDF' }).click()
-	await page.keyboard.press('Escape')
-	await expect(printed.locator('.print-line')).toHaveCount(4)
-	await expect(printed.locator('.print-repeat-close')).toHaveCount(0)
 })

@@ -83,7 +83,7 @@ function getPrintableInstrumentLines(section: Section, instrument: Instrument, r
 	// Repeated bars print once between repeat signs, as on paper.
 	const sectionRepeats = getRowRepeats(section)
 	// So do the bars this instrument repeats in a row, unless they are cut or already inside a repeat.
-	const folds = songStore.printCopies ? [] : foldCopies(instrument, row =>
+	const folds = songStore.showCopies ? [] : foldCopies(instrument, row =>
 		sectionRepeats.some(r => r.from <= row && row <= r.to) || instrument.noteLines[row].some((_, beat) => isCutPulse(cut, row, beat)) ? undefined : names[row] ?? '')
 	const rowRepeats = [...sectionRepeats, ...folds]
 	const folded = (row: number) => folds.some(({ from, to, times }) => row > to && row < from + (to - from + 1) * times)

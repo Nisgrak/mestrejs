@@ -66,9 +66,8 @@ export const useSongStore = defineStore('song', () => {
 	const showNote = ref(false)
 	// What reading colours: each hand, each kind of stroke, or nothing.
 	const colorBy = useLocalStorage<'none' | 'hands' | 'hits'>('mestrejs:colorBy', 'hands')
-	// Off: bars where an instrument repeats one of its own are not written again (utils/linkedBars).
+	// Off: bars where an instrument repeats one of its own are not written again, on screen or in the PDF (utils/linkedBars).
 	const showCopies = useLocalStorage('mestrejs:showCopies', false)
-	const printCopies = useLocalStorage('mestrejs:printCopies', false)
 	const horizontalView = ref(false)
 
 	const sections = ref<Section[]>([])
@@ -374,7 +373,6 @@ export const useSongStore = defineStore('song', () => {
 		// Kept in this browser: the server's defaults must not overwrite them on load.
 		colorBy: skipHydrate(colorBy),
 		showCopies: skipHydrate(showCopies),
-		printCopies: skipHydrate(printCopies),
 		horizontalView,
 		flamVolume,
 		flamDelay,

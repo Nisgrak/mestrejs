@@ -14,11 +14,7 @@ const colorHelp = {
 }
 const copiesHelp = {
 	title: 'Mostrar compases repetidos',
-	text: 'Cuando un instrumento repite un compás suyo, se escribe solo la primera vez y se indica en cuáles sigue igual. Actívalo para verlos todos. En la vista horizontal se ven siempre.'
-}
-const printHelp = {
-	title: 'Repetidos también en el PDF',
-	text: 'Desactivado, los compases que un instrumento repite seguidos se imprimen una vez, entre signos de repetición y con las veces que suenan. Actívalo para imprimirlos todos.'
+	text: 'Cuando un instrumento repite un compás suyo, se escribe solo la primera vez y se indica en cuáles sigue igual. Actívalo para verlos todos. El PDF sale igual: con los repetidos seguidos una sola vez, entre signos de repetición, o con todos. En la vista horizontal se ven siempre.'
 }
 </script>
 
@@ -33,7 +29,6 @@ const printHelp = {
 				<USwitch v-model="song.showNote" class="items-center min-h-11 px-1" label="Mostrar conteo" />
 				<USwitch v-model="showHands" class="items-center min-h-11 px-1" label="Mostrar digitación" />
 				<USwitch v-model="song.showCopies" v-help="copiesHelp" class="items-center min-h-11 px-1" label="Mostrar compases repetidos" />
-				<USwitch v-model="song.printCopies" v-help="printHelp" class="items-center min-h-11 px-1" label="Repetidos también en el PDF" />
 				<div v-help="colorHelp" class="color-by grid gap-1 px-1 pt-1">
 					<span id="color-by-label" class="text-sm">Colorear al leer</span>
 					<div class="score-layer" role="group" aria-labelledby="color-by-label">
