@@ -169,6 +169,8 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 						:class="{ 'print-dense': isDenseGroup(group.notes, !!instrument.sticking), 'print-cut': group.cut, 'print-repeat-open': group.repeatOpen, 'print-repeat-close': group.repeatTimes }"
 						:style="{ gridTemplateColumns: `repeat(${group.notes.length}, minmax(0, 1fr))` }"
 					>
+						<i v-if="group.repeatOpen" class="print-sign"></i>
+						<i v-if="group.repeatTimes" class="print-sign print-sign-close"></i>
 						<span
 							v-for="(note, noteIndex) in group.cut ? [] : group.notes"
 							:key="`${block.key}:${instrument.id}:line-${lineIndex}:group-${groupIndex}:note-${noteIndex}`"
@@ -338,15 +340,30 @@ function getInstrumentSymbol(instrumentType: number, note: number): string {
 }
 
 .print-group.print-repeat-open {
-	border-left: 5px double #111;
+	position: relative;
+	padding-left: 4px;
 }
 
 .print-group.print-repeat-close {
-	border-right: 5px double #111;
+	position: relative;
+	padding-right: 4px;
 }
 
-.print-group[data-times] {
-	position: relative;
+/* The double bar is its own element: a box that mixes border widths loses its thin edges in the PDF. */
+.print-sign {
+	position: absolute;
+	top: -1px;
+	bottom: -1px;
+	left: -1px;
+	box-sizing: border-box;
+	width: 5px;
+	border: solid #111;
+	border-width: 0 2px;
+}
+
+.print-sign-close {
+	left: auto;
+	right: -1px;
 }
 
 .print-group[data-times]::after {

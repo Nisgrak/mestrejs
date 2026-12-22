@@ -1154,6 +1154,12 @@ test('repite compases, ajusta las pasadas y los imprime con signos de repetició
 	await expect(page.locator('.print-repeat-open')).toHaveCount(1)
 	await expect(page.locator('.print-repeat-close')).toHaveAttribute('data-times', '3')
 	await expect(page.locator('.print-line')).toHaveCount(3)
+	// La barra va aparte: mezclar grosores en la caja hace que el PDF pierda sus bordes finos.
+	await expect(page.locator('.print-sign')).toHaveCount(2)
+	for (const box of ['.print-repeat-open', '.print-repeat-close']) {
+		await expect(page.locator(box)).toHaveCSS('border-width', '1px')
+		await expect(page.locator(box)).toHaveCSS('border-style', 'solid')
+	}
 })
 
 test('la caixa repite un compás en todo el corte y al editar una copia cambian todas', { tag: '@mobile' }, async ({ page }) => {
