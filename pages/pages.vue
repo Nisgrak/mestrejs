@@ -1,7 +1,7 @@
 <template>
 	<div class="mx-auto w-full max-w-5xl px-4 py-8">
 		<UPageCard
-			title="Páginas públicas"
+			title="Páginas de grupo"
 			description="Agrupa partituras en una página compartible con acceso por contraseña."
 		>
 			<div class="flex flex-wrap items-center justify-between gap-2">
@@ -32,7 +32,7 @@
 					v-if="filteredPages.length === 0"
 					class="rounded-md border border-dashed border-slate-200 px-4 py-8 text-center text-slate-500"
 				>
-					{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes páginas públicas todavía.' }}
+					{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes páginas de grupo todavía.' }}
 				</div>
 				<article
 					v-for="row in filteredPages"
@@ -40,7 +40,7 @@
 					class="grid cursor-pointer gap-2 rounded-md border border-slate-200 bg-white p-3 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary min-[480px]:flex min-[480px]:items-center min-[480px]:justify-between min-[480px]:gap-3"
 					role="link"
 					tabindex="0"
-					:aria-label="`Abrir página pública ${row.name}`"
+					:aria-label="`Abrir página de grupo ${row.name}`"
 					@click="openPublicPage(row.id)"
 					@keydown.enter.self.prevent="openPublicPage(row.id)"
 					@keydown.space.self.prevent="openPublicPage(row.id)"
@@ -64,14 +64,14 @@
 								@click="openEditDialog(row)"
 							/>
 						</UTooltip>
-						<UTooltip text="Abrir página pública">
+						<UTooltip text="Abrir página de grupo">
 							<UButton
 								color="neutral"
 								variant="ghost"
 								square
 								size="lg"
 								icon="i-lucide-eye"
-								aria-label="Abrir página pública"
+								aria-label="Abrir página de grupo"
 								:to="getPublicPath(row.id)"
 							/>
 						</UTooltip>
@@ -118,7 +118,7 @@
 					<tbody>
 						<tr v-if="filteredPages.length === 0">
 							<td colspan="3" class="py-8 text-center text-slate-500">
-								{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes páginas públicas todavía.' }}
+								{{ search ? 'Sin resultados. Prueba con otro nombre.' : 'No tienes páginas de grupo todavía.' }}
 							</td>
 						</tr>
 						<tr
@@ -126,7 +126,7 @@
 							:key="row.id"
 							class="cursor-pointer border-b border-slate-100 transition-colors hover:bg-slate-50 focus-within:bg-slate-50"
 							tabindex="0"
-							:aria-label="`Abrir página pública ${row.name}`"
+							:aria-label="`Abrir página de grupo ${row.name}`"
 							@click="openPublicPage(row.id)"
 							@keydown.enter.self.prevent="openPublicPage(row.id)"
 							@keydown.space.self.prevent="openPublicPage(row.id)"
@@ -145,13 +145,13 @@
 											@click="openEditDialog(row)"
 										/>
 									</UTooltip>
-									<UTooltip text="Abrir página pública">
+									<UTooltip text="Abrir página de grupo">
 										<UButton
 											color="neutral"
 											variant="ghost"
 											square
 											icon="i-lucide-eye"
-											aria-label="Abrir página pública"
+											aria-label="Abrir página de grupo"
 											:to="getPublicPath(row.id)"
 										/>
 									</UTooltip>
@@ -205,7 +205,7 @@
 
 		<UModal
 			v-model:open="showDialogCreate"
-			:title="editingPageId ? 'Editar página pública' : 'Crear página pública'"
+			:title="editingPageId ? 'Editar página de grupo' : 'Crear página de grupo'"
 			:description="editingPageId ? 'Actualiza nombre, contraseña y partituras de la página.' : 'Configura los datos para generar una nueva página con acceso público.'"
 			:ui="{ content: 'sm:max-w-3xl' }"
 		>
@@ -443,7 +443,7 @@ async function savePage() {
 			title: wasEditing ? 'Página actualizada' : 'Página creada',
 			description: wasEditing
 				? 'Los cambios se han guardado correctamente.'
-				: 'Tu página pública ya está disponible para compartir.',
+				: 'Tu página de grupo ya está disponible para compartir.',
 			color: 'primary'
 		})
 	} catch {

@@ -13,7 +13,7 @@
 				<h2 ref="heading" tabindex="-1">{{ step?.title ?? (index < 0 ? 'Aprende MestreJS tocando' : '¡Ya puedes escribir tu partitura!') }}</h2>
 				<p>{{ step?.text ?? (index < 0
 					? 'Vas a escribir, escuchar y poner las manos en una partitura de práctica. La tuya no se toca y puedes salir cuando quieras.'
-					: 'Si dudas con algo, abre la ayuda: ahí están la guía completa, este recorrido y Contacto, para contarnos errores o ideas.') }}</p>
+					: 'Si dudas con algo, abre el menú marcado arriba: ahí están la guía completa y este recorrido. Para contarnos errores o ideas, usa Contacto.') }}</p>
 				<p v-if="step?.task" class="tour-task" :class="{ done }" role="status">
 					<UIcon :name="done ? 'i-lucide-circle-check' : 'i-lucide-pointer'" aria-hidden="true" />
 					<span>{{ done ? step.task.done : step.task.text }}</span>

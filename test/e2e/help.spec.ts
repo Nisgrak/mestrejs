@@ -1,6 +1,8 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
+// Wide screens show Aprender in the bar; the rest, everything under Menú.
+const openLearn = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^(Aprender|Menú)$/ }).click()
 const tour = (page: Page) => page.getByRole('region', { name: 'Recorrido guiado' })
 const visible = (page: Page, selector: string) => page.locator(selector).filter({ visible: true }).first()
 const blockSaves = async (page: Page) => {
@@ -15,7 +17,7 @@ const blockSaves = async (page: Page) => {
 test.describe('novedades', () => {
 	test.use({ storageState: { cookies: [], origins: [] } })
 
-	test('el aviso sale una sola vez, lleva a Contacto y se recupera desde Ayuda', { tag: '@mobile' }, async ({ page, browserName }) => {
+	test('el aviso sale una sola vez, lleva a Contacto y se recupera desde el menú', { tag: '@mobile' }, async ({ page, browserName }) => {
 		await page.goto('/canvas')
 		const news = page.getByRole('dialog', { name: 'Novedades en MestreJS' })
 		await expect(news).toBeVisible()
@@ -32,7 +34,7 @@ test.describe('novedades', () => {
 		await page.goto('/canvas')
 		await expect(page.locator('.note')).toHaveCount(16)
 		await expect(news).toHaveCount(0)
-		await page.getByRole('button', { name: 'Ayuda' }).click()
+		await openLearn(page)
 		await page.getByRole('menuitem', { name: 'Novedades' }).click()
 		await expect(news).toBeVisible()
 		await news.getByRole('button', { name: 'Probar: Digitación' }).click()
@@ -85,7 +87,7 @@ test('el recorrido devuelve la partitura a medias tal como estaba', { tag: '@mob
 	const cell = page.locator('.note button').first()
 	await cell.click()
 	await expect(cell).toHaveAccessibleName(/X/)
-	await page.getByRole('button', { name: 'Ayuda' }).click()
+	await openLearn(page)
 	await page.getByRole('menuitem', { name: 'Recorrido guiado' }).click()
 	await expect(tour(page)).toBeVisible()
 	await expect(page.locator('.note')).toHaveCount(32)
@@ -107,7 +109,7 @@ test('salir al recorrido justo después de escribir no pisa el borrador de una p
 	await page.goto('/canvas/' + id)
 	const cell = page.locator('.note button').nth(1)
 	await cell.click()
-	await page.getByRole('button', { name: 'Ayuda' }).click()
+	await openLearn(page)
 	await page.getByRole('menuitem', { name: 'Recorrido guiado' }).click()
 	await expect(tour(page)).toBeVisible()
 	// The autosave of the score left behind waits one second.
@@ -141,4 +143,46 @@ test('la guía se recorre por temas, sirve para móvil y ordenador y permite pro
 	expect(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(n => n.target) }))).toEqual([])
 	await page.getByRole('link', { name: 'Ir al editor' }).click()
 	await expect(page).toHaveTitle('MestreJS')
+})
+
+test('la barra superior marca dónde estás, no cambia la partitura abierta y ordena la cuenta', { tag: '@mobile' }, async ({ page, isMobile }) => {
+	await page.goto('/canvas')
+	const bar = page.getByRole('banner')
+	const cell = page.locator('.note button').first()
+	await cell.click()
+	await expect(cell).toHaveAccessibleName(/X/)
+	if (isMobile) await bar.getByRole('button', { name: 'Menú' }).click()
+	const editor = isMobile ? page.getByRole('menuitem', { name: 'Editor' }) : bar.getByRole('link', { name: 'Editor', exact: true })
+	await editor.click()
+	await expect(cell).toHaveAccessibleName(/X/)
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+	await expect(bar.getByRole('link', { name: 'Entrar' })).toBeVisible()
+	if (isMobile) {
+		await bar.getByRole('button', { name: 'Menú' }).click()
+		await page.getByRole('menuitem', { name: 'Contacto' }).click()
+	} else {
+		await expect(editor).toHaveAttribute('aria-current', 'page')
+		await bar.getByRole('link', { name: 'Contacto' }).click()
+		await expect(bar.locator('[aria-current]')).toHaveText('Contacto')
+	}
+	await expect(page.getByRole('heading', { name: 'Contacto' })).toBeVisible()
+	const audit = await new AxeBuilder({ page }).include('header').exclude('.topbar-logo').analyze()
+	expect(audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(n => n.target) }))).toEqual([])
+})
+
+test('con la sesión iniciada la barra da acceso a las partituras y a cerrar sesión', { tag: '@mobile' }, async ({ page, isMobile }) => {
+	await page.goto('/canvas')
+	await expect(page.locator('.note')).toHaveCount(16)
+	await page.evaluate(() => {
+		const app = (document.querySelector('#__nuxt') as any).__vue_app__
+		app.config.globalProperties.$pinia.state.value.song.user = { id: 'a', email: 'percusion@example.com' }
+	})
+	const bar = page.getByRole('banner')
+	await expect(bar.getByRole('link', { name: 'Entrar' })).toHaveCount(0)
+	await expect(bar.getByRole('link', { name: isMobile ? 'Partituras' : 'Mis partituras', exact: true })).toBeVisible()
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+	await bar.getByRole('button', { name: isMobile ? 'Menú' : 'Cuenta' }).click()
+	if (isMobile) await expect(page.getByRole('menuitem', { name: 'Páginas de grupo' })).toBeVisible()
+	await expect(page.getByRole('menu')).toContainText('percusion@example.com')
+	await expect(page.getByRole('menuitem', { name: 'Cerrar sesión' })).toBeVisible()
 })

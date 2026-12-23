@@ -120,14 +120,14 @@
 					<p><GuideKey icon="i-lucide-save">Guardar</GuideKey> se resalta cuando hay cambios. Al guardar se copia el enlace de la partitura.</p>
 					<div class="guide-compare">
 						<div><h3>Sin cuenta</h3><p>Puedes escribir y guardar. Cualquiera con el enlace puede abrir la partitura, y cada vez que guardas se crea una copia nueva con su propio enlace.</p></div>
-						<div><h3>Con cuenta</h3><p>Tus partituras quedan en <strong>Partituras</strong> y se actualizan al guardar. Empiezan como privadas y tú decides quién las ve.</p></div>
+						<div><h3>Con cuenta</h3><p>Tus partituras quedan en <strong>Mis partituras</strong> y se actualizan al guardar. Empiezan como privadas y tú decides quién las ve.</p></div>
 					</div>
 					<ul>
 						<li><GuideKey icon="i-lucide-link">Compartir enlace</GuideKey> copia el enlace y <GuideKey icon="i-lucide-share-2">Compartir</GuideKey> hace la partitura privada, pública o con contraseña. En el móvil están en <GuideKey icon="i-lucide-ellipsis-vertical" label="Más acciones" />; en el ordenador, en la barra de arriba.</li>
 						<li>Si cierras sin guardar o te quedas sin conexión, los cambios quedan en este dispositivo y te preguntamos si quieres recuperarlos al volver.</li>
 					</ul>
 					<h3>Una página para tu grupo</h3>
-					<p>Con cuenta, en <strong>Páginas</strong> puedes reunir varias partituras bajo un solo enlace con contraseña. Así todo el grupo encuentra el repertorio en el mismo sitio.</p>
+					<p>Con cuenta, en <strong>Páginas de grupo</strong> puedes reunir varias partituras bajo un solo enlace con contraseña. Así todo el grupo encuentra el repertorio en el mismo sitio.</p>
 				</section>
 
 				<section id="exportar">

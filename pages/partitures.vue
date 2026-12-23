@@ -1,7 +1,7 @@
 <template>
 	<div class="mx-auto w-full max-w-5xl px-4 py-8">
 		<UPageCard
-			title="Partituras"
+			title="Mis partituras"
 			description="Gestiona tus partituras, configura su visibilidad y compártelas."
 		>
 		<div class="flex flex-wrap items-center justify-between gap-2">
