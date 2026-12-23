@@ -12,6 +12,9 @@
 import { onMounted } from 'vue';
 import posthog from 'posthog-js';
 
+// Also in the browser, so the title comes back after visiting a page with its own.
+useHead({ title: 'MestreJS' })
+
 useServerSeoMeta({
 	title: "MestreJS",
 	description: "The place where brazilian music born",

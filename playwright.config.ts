@@ -8,6 +8,8 @@ export default defineConfig({
 	use: {
 		baseURL,
 		serviceWorkers: 'block',
+		// The notice of new features opens on the first visit; its own test clears this.
+		storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'mestrejs:news', value: '2026-12' }] }] },
 		trace: 'retain-on-failure'
 	},
 	workers: 1,

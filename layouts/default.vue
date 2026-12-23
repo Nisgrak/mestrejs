@@ -34,7 +34,11 @@
 						</UButton>
 					</UTooltip>
 				</div>
-				<UButton v-if="route.name !== 'Contact'" variant="ghost" class="shrink-0 text-zinc-900 hover:bg-white/30" icon="i-lucide-circle-help" aria-label="Contacto" :to="{ name: 'Contact' }" />
+				<UDropdownMenu :items="helpItems" :content="{ align: 'end' }">
+					<UButton variant="ghost" class="min-h-9 shrink-0 text-zinc-900 hover:bg-white/30 md:text-sm" icon="i-lucide-circle-help" aria-label="Ayuda" data-tour="help">
+						<span class="hidden md:inline">Ayuda</span>
+					</UButton>
+				</UDropdownMenu>
 			</div>
 		</header>
 
@@ -42,14 +46,24 @@
 			<slot />
 		</main>
 
+		<NewsDialog />
+
 	</div>
 </template>
 
 <script lang="ts" setup>
 let songStore = useSongStore()
 const { logout: logoutDirectus } = useDirectusAuth()
-let route = useRoute()
+const { openNews } = useNews()
 
+const helpItems = [
+	[
+		{ label: 'Recorrido guiado', icon: 'i-lucide-route', onSelect: () => navigateTo('/canvas?practica') },
+		{ label: 'Guía de uso', icon: 'i-lucide-book-open', to: { name: 'Guide' } },
+		{ label: 'Novedades', icon: 'i-lucide-sparkles', onSelect: openNews }
+	],
+	[{ label: 'Contacto', icon: 'i-lucide-message-circle', to: { name: 'Contact' } }]
+]
 
 const logout = async () => {
 	await logoutDirectus()

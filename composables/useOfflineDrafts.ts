@@ -178,6 +178,8 @@ export function useOfflineDrafts(options: UseOfflineDraftsOptions): OfflineDraft
 	let reconnectFlushTimeout: ReturnType<typeof setTimeout> | null = null
 	let isFlushing = false
 	let isAutosavePaused = false
+	// An autosave still waiting when the page is left would write whatever score is open by then under this draft's key.
+	let isStopped = false
 
 	function pauseAutosave() {
 		isAutosavePaused = true
@@ -192,12 +194,13 @@ export function useOfflineDrafts(options: UseOfflineDraftsOptions): OfflineDraft
 			return
 		}
 
+		isStopped = false
 		void pruneDraftStore()
 
 		stopHandles.push(watchDebounced(
 			options.snapshot,
 			() => {
-				if (isAutosavePaused) {
+				if (isAutosavePaused || isStopped) {
 					return
 				}
 
@@ -247,6 +250,7 @@ export function useOfflineDrafts(options: UseOfflineDraftsOptions): OfflineDraft
 	}
 
 	function stop() {
+		isStopped = true
 		if (reconnectFlushTimeout) {
 			clearTimeout(reconnectFlushTimeout)
 			reconnectFlushTimeout = null

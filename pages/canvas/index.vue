@@ -116,6 +116,7 @@
 								:variant="hasUnsavedChanges ? 'solid' : 'ghost'"
 								icon="i-lucide-save"
 								@click="saveSong(true)"
+								data-tour="save"
 								aria-label="Guardar canción"
 							>Guardar</UButton>
 						</UTooltip>
@@ -190,6 +191,7 @@
 								icon="i-lucide-panel-left"
 								v-help="{ title: 'Cortes y composición', text: 'Abre el panel lateral para cambiar de corte u ordenar la composición.' }"
 								@click="toggleMobileSidePanel"
+								data-tour="side-panel"
 								:aria-label="mobileSidePanelOpen ? 'Cerrar panel lateral' : 'Abrir panel lateral'"
 							/>
 						</UTooltip>
@@ -235,6 +237,7 @@
 								icon="i-lucide-save"
 								v-help="{ title: 'Guardar', text: 'Guarda la partitura en tu cuenta. Se resalta cuando hay cambios sin guardar.' }"
 								@click="saveSong(true)"
+								data-tour="save"
 								aria-label="Guardar canción"
 							/>
 						</UTooltip>
@@ -754,6 +757,7 @@
 									icon="i-lucide-settings"
 									@click="showActionsSheet = false; showSettingsModal = true"
 								>Ajustes</UButton>
+								<UButton variant="ghost" icon="i-lucide-book-open" :to="{ name: 'Guide' }">Guía de uso</UButton>
 							</div>
 						</div>
 					</template>
@@ -917,6 +921,8 @@
 				</UModal>
 			</div>
 
+			<EditorTour v-if="practising" :start="tourStart" :has-score="tourOrigin.startsWith('/canvas/')" :progress="tourProgress" :prepare="prepareTour" @leave="leaveTour" />
+
 			<ScorePrintSheet v-if="printing" :print-share-url="printShareUrl" :print-qr-data-url="printQrDataUrl" />
 		</template>
 
@@ -948,6 +954,9 @@ import {
 	watchAudioReturn
 } from '@/utils/browserAudio';
 import { mixerLevels, startScorePlayback } from '@/utils/scorePlayback'
+import { createPracticeScore } from '@/utils/practiceScore';
+import type { TourStage } from '@/utils/tour';
+import { isMobileScreen } from '@/utils/viewport';
 import { emitAudioDebug, type AudioDebugEntry, isAudioDebugEnabled, onAudioDebug } from '@/utils/audioDebug';
 
 type MobilePanel = 'library' | 'composition' | 'editor'
@@ -1063,7 +1072,9 @@ const printShareUrl = ref<string | undefined>(undefined)
 const printQrDataUrl = ref<string | undefined>(undefined)
 
 const currentSongSnapshot = computed(() => serializeSongSnapshot())
-const hasUnsavedChanges = computed(() => persistedSongSnapshot.value !== currentSongSnapshot.value)
+// The guided tour runs on its own practice score: nothing written there is saved or kept as a draft.
+const practising = ref(false)
+const hasUnsavedChanges = computed(() => !practising.value && persistedSongSnapshot.value !== currentSongSnapshot.value)
 
 const draftKey = computed(() => {
 	if (shareDraftHash.value) {
@@ -1598,10 +1609,9 @@ function updateResponsiveMode() {
 		return
 	}
 
-	const isSmallViewport = window.matchMedia('(max-width: 1023px)').matches
 	const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches
 
-	isMobileViewport.value = isSmallViewport || isTouchDevice
+	isMobileViewport.value = isMobileScreen()
 	isLandscapeOrientation.value = (isTouchDevice || window.innerHeight <= 500) && window.matchMedia('(orientation: landscape)').matches
 
 	if (isMobileLandscape.value) {
@@ -1976,6 +1986,7 @@ let insert = () => {
 
 let route = useRoute()
 const toast = useToast()
+const { offerNews } = useNews()
 const accessError = ref<{ statusCode: number, statusMessage: string, message: string } | null>(null)
 
 async function goToCanvasHome() {
@@ -2188,11 +2199,17 @@ async function initializeCanvasRoute(canvasRoute: CanvasRouteState) {
 	try {
 		await initializeCanvasRouteInternal(canvasRoute)
 	} finally {
-		drafts.resumeAutosave()
+		if (!practising.value) drafts.resumeAutosave()
 	}
 }
 
 async function initializeCanvasRouteInternal(canvasRoute: CanvasRouteState) {
+	practising.value = 'practica' in canvasRoute.query
+	if (practising.value) {
+		openPracticeScore()
+		return
+	}
+
 	if (songStore.sectionLibrary.length === 0 && songStore.sections.length > 0) {
 		songStore.initializeCompositionFromLegacy()
 		syncLegacySongSnapshot()
@@ -2314,7 +2331,10 @@ async function maybeOfferDraftRecovery() {
 	const serverChangedSinceDraft = Boolean(
 		draft.baseDateUpdated && loadedDateUpdated.value && draft.baseDateUpdated !== loadedDateUpdated.value
 	)
-	const recover = await requestConfirmation(
+	// Back from the tour, the score is just as it was left.
+	const fromTour = tourDraft.value === draftKey.value
+	tourDraft.value = ''
+	const recover = fromTour && !serverChangedSinceDraft || await requestConfirmation(
 		'Cambios sin guardar',
 		serverChangedSinceDraft
 			? 'Tienes cambios sin guardar de una sesión anterior en este dispositivo, pero la partitura también cambió en el servidor. Si los recuperas y guardas, sobrescribirás la versión del servidor. ¿Quieres recuperarlos?'
@@ -2437,6 +2457,11 @@ async function persistAsNewPartiture(): Promise<boolean> {
 }
 
 let saveSong = async (notify = true, forceAskClone = false) => {
+	if (practising.value) {
+		toast.add({ title: 'Esta es la partitura de práctica', description: 'Así guardarás la tuya cuando termines el recorrido.', color: 'primary' })
+		return
+	}
+
 	if (isSyncingSong) {
 		return
 	}
@@ -2512,7 +2537,7 @@ let saveSong = async (notify = true, forceAskClone = false) => {
 }
 
 async function flushPendingSync() {
-	if (isSyncingSong || !songStore.user || !drafts.hasPendingSync.value) {
+	if (practising.value || isSyncingSong || !songStore.user || !drafts.hasPendingSync.value) {
 		return
 	}
 
@@ -2594,7 +2619,61 @@ function resolveConfirm(value: boolean) {
 	}
 }
 
-onBeforeRouteUpdate(async (to) => {
+// Guided tour (/canvas?practica, or ?practica=<step> to start there).
+const tourStart = computed(() => typeof route.query.practica === 'string' ? route.query.practica : undefined)
+// Where the tour was opened from, and the draft to bring back without asking.
+const tourOrigin = useState('tour-origin', () => '/canvas')
+const tourDraft = useState('tour-draft', () => '')
+
+function rememberTourOrigin(to: { query: object }, from: { fullPath: string }) {
+	if (!('practica' in to.query) || practising.value) return
+	tourOrigin.value = from.fullPath
+	tourDraft.value = hasUnsavedChanges.value ? draftKey.value : ''
+}
+
+function openPracticeScore() {
+	pause()
+	resetCanvasState()
+	const { name, bpm, sectionLibrary, arrangement } = createPracticeScore()
+	songStore.applyComposition(sectionLibrary, arrangement)
+	songStore.name = name
+	songStore.bpm = bpm
+	void preloadScoreSamples(songStore.sectionLibrary, songStore)
+	initializeSelectionState()
+	markCurrentSongAsPersisted()
+}
+
+const tourProgress = computed(() => {
+	const active = sectionView.value?.active
+	return {
+		write: JSON.stringify(active?.noteLines),
+		listen: songStore.playing,
+		bar: !!sectionView.value?.picked,
+		layer: !!sectionView.value?.editing,
+		hand: JSON.stringify(active?.sticking),
+		read: reading.value
+	}
+})
+
+async function prepareTour({ hands = false, reading: read = false }: TourStage) {
+	pause()
+	reading.value = read
+	showNav.value = true
+	setMobilePanel('editor')
+	// Leaving Leer resets the writing tools, so they are set once that has settled.
+	await nextTick()
+	sectionView.value?.showTools(hands)
+	await nextTick()
+}
+
+async function leaveTour(to: 'back' | 'guide' | 'score') {
+	pause()
+	const path = to === 'guide' ? '/guia' : to === 'back' || tourOrigin.value.startsWith('/canvas/') ? tourOrigin.value : '/canvas'
+	await navigateTo(path, { replace: true })
+}
+
+onBeforeRouteUpdate(async (to, from) => {
+	rememberTourOrigin(to, from)
 	const canLeave = await persistDraftOrConfirmDiscard()
 	if (!canLeave) {
 		return false
@@ -2604,12 +2683,15 @@ onBeforeRouteUpdate(async (to) => {
 	await initializeCanvasRoute(to)
 })
 
-onBeforeRouteLeave(async () => {
+onBeforeRouteLeave(async (to, from) => {
+	rememberTourOrigin(to, from)
 	const canLeave = await persistDraftOrConfirmDiscard()
 	if (!canLeave) {
 		return false
 	}
 
+	// The next page may load another score before this one is gone.
+	drafts.stop()
 	pause()
 })
 
@@ -2635,6 +2717,7 @@ onMounted(async () => {
 	drafts.start()
 
 	await initializeCanvasRoute(route)
+	if (!practising.value && !accessError.value) offerNews()
 
 	dragAndDrop({
 		parent: compositionRef,

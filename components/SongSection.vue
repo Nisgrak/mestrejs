@@ -23,6 +23,7 @@
 						color="primary"
 						:disabled="!playing && (!section.instruments.length || songStore.playing)"
 						:icon="playing ? 'i-lucide-square' : 'i-lucide-play'"
+						data-tour="play-section"
 						@click="playing ? pause() : play()"
 						:aria-label="playing ? 'Parar sección' : 'Reproducir sección'"
 					/>
@@ -988,7 +989,18 @@ onBeforeUnmount(() => {
 	clearPlaybackHighlights()
 })
 
+// For the guided tour and the guide: put the writing tools in a known state.
+function showTools(hands: boolean) {
+	picked.value = undefined
+	mode.value = 'cycle'
+	editing.value = hands
+}
+
 defineExpose({
+	editing,
+	picked,
+	active,
+	showTools,
 	getPlayingLength,
 	play,
 	pause,

@@ -5,6 +5,7 @@
 				<div class="space-y-1">
 					<h1 class="text-2xl font-semibold">Contacto</h1>
 					<p class="text-sm text-slate-600">Comparte dudas, errores o mejoras que te gustaría ver en MestreJS.</p>
+					<p class="text-sm text-slate-600">¿No sabes cómo se hace algo? Quizá esté en la <NuxtLink class="font-medium text-primary underline underline-offset-2" :to="{ name: 'Guide' }">guía de uso</NuxtLink>.</p>
 				</div>
 			</template>
 
@@ -42,9 +43,12 @@ definePageMeta({
 	name: 'Contact'
 })
 
+// Links from the app can fill in the subject.
+const { asunto } = useRoute().query
+
 const formData = ref({
 	message: '',
-	subject: '',
+	subject: typeof asunto === 'string' ? asunto.slice(0, 120) : '',
 	name: '',
 	email: '',
 	token: ''
