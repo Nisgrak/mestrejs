@@ -1302,3 +1302,28 @@ test('los compases repetidos de un instrumento se ocultan salvo que se pidan en 
 	await expect(printed.locator('.print-repeat-close')).toHaveAttribute('data-times', '4')
 	await expect(page.locator('.print-instrument').nth(1).locator('.print-line')).toHaveCount(4)
 })
+
+test('los selectores de la composición centran el nombre en altura, también si ocupa varias líneas', { tag: '@mobile' }, async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 780 })
+	await page.goto('/canvas')
+	const name = page.getByRole('textbox', { name: 'Nombre de la sección' })
+	const selects = page.locator('aside [role="combobox"], aside button[aria-haspopup="listbox"]')
+	for (const text of ['Intro', 'Convención de paz, himno de la escuela y llamada larga del maestro']) {
+		await page.getByRole('button', { name: /^Editor/ }).click()
+		await name.fill(text)
+		await page.getByRole('button', { name: /^Composición/ }).click()
+		await expect(selects).toHaveCount(2)
+		for (const select of await selects.all()) {
+			await expect(select).toContainText(text)
+			const { off, left } = await select.evaluate(button => {
+				const range = document.createRange()
+				range.selectNodeContents(button.querySelector('[data-slot="value"]')!)
+				const a = button.getBoundingClientRect(), b = range.getBoundingClientRect()
+				return { off: Math.abs((a.top + a.bottom - b.top - b.bottom) / 2), left: b.left - a.left }
+			})
+			expect(off).toBeLessThanOrEqual(2)
+			expect(left).toBeLessThan(16)
+		}
+	}
+	if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
+})

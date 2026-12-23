@@ -472,7 +472,7 @@
 										label-key="label"
 										class="min-w-0"
 										:ui="{
-											base: 'h-auto min-h-8 min-w-0 items-start text-left',
+											base: 'h-auto min-h-8 min-w-0 items-center !justify-start text-left',
 											value: '!whitespace-normal !overflow-visible !text-clip break-words [overflow-wrap:anywhere] leading-snug text-left',
 											content: 'max-w-[calc(100vw-2rem)]',
 											item: 'h-auto items-start',
@@ -543,7 +543,7 @@
 											label-key="label"
 											class="min-w-0 flex-1 basis-40"
 											:ui="{
-												base: 'h-auto min-h-8 min-w-0 items-start text-left',
+												base: 'h-auto min-h-8 min-w-0 items-center !justify-start text-left',
 												value: '!whitespace-normal !overflow-visible !text-clip break-words [overflow-wrap:anywhere] leading-snug text-left',
 												content: 'max-w-[calc(100vw-2rem)]',
 												item: 'h-auto items-start',
